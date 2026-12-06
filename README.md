@@ -95,8 +95,8 @@ config.js                ← अपनी Supabase/Firebase यहाँ डा�
 
 | तरीका | काम |
 |---|---|
-| **GitHub Pages** (सबसे आसान) | यह repo main branch से deploy होता है — .github/workflows/deploy-github-pages.yml हर push पर live कर देता है। अपना fork बनाओ → Actions → Enable workflow → https://<user>.github.io/<repo>/ ✅ |
-| **Cloudflare Pages** (*.pages.dev*) | Dashboard → Pages → Connect to Git → repo चुनो → Build command **खाली** → Output directory **/** → Save and Deploy। पूरी गाइड: [CLOUDFLARE-SETUP.md](CLOUDFLARE-SETUP.md) |
+| **GitHub Pages** (सबसे आसान) | **Settings → Pages → Deploy from a branch → main → /** → Save (3 क्लिक, बिना code लिखे) ✅ — पूरी गाइड: [GITHUB-PAGES-SETUP.md](GITHUB-PAGES-SETUP.md) |
+| **Cloudflare Pages** (*.pages.dev*) | Dashboard → Pages → Connect to Git → repo **TRACTOR-WALA** चुनो → Build command **खाली** → Output directory **/** → Save and Deploy। पूरी गाइड: [CLOUDFLARE-SETUP.md](CLOUDFLARE-SETUP.md) |
 | **Vercel / Netlify** | इस repo का zip (TRACTOR-WALA-Vercel-Netlify.zip) सीधे अपलोड करो — कोई build नहीं चाहिए |
 
 ---
