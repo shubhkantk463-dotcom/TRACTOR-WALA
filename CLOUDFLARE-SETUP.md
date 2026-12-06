@@ -24,7 +24,7 @@ gh auth login --web       # या मैं device code दे दूँगा
 बस **3 क्लिक**:
 
 1. **Create a project** → **Pages** टैब → **Connect to Git** दबाएँ
-2. GitHub अकाउंट चुनें → repo **tractor-wala-web** चुनें → **Begin setup**
+2. GitHub अकाउंट चुनें → repo **TRACTOR-WALA** चुनें → **Begin setup**
 3. सेटिंग:
    - **Framework preset:** None
    - **Build command:** (खाली छोड़ दें)
@@ -33,7 +33,7 @@ gh auth login --web       # या मैं device code दे दूँगा
 
    → **Save and Deploy**
 
-बस। 1-2 मिनट में **https://tractor-wala-web.pages.dev** live हो जाएगा
+बस। 1-2 मिनट में **https://TRACTOR-WALA.pages.dev** live हो जाएगा
 (अगर वह नाम पहले से लिया हो तो Cloudflare दूसरा नाम देगा — वही URL मिलेगा)।
 
 ---
