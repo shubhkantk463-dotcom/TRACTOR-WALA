@@ -1,0 +1,22 @@
+# ---- निजी सेटिंग / लॉग (कभी commit न करें) ----
+supabase/keepalive.env
+supabase/keepalive.log
+config.local.js
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+
+# ---- निकाली हुई चीज़ें ----
+node_modules/
+.DS_Store
+Thumbs.db
+*.pyc
+__pycache__/
+.tmpzip/
+dist/
+*.log
+
+# PWA PNG (binary) — build-time पर अंदर inline हो जाता है, इसलिए repo में नहीं रखा
+assets/*.png
