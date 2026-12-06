@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACTOR WALA — Edge Function जाँच</title>
+<style>
+:root{--paper:#f7f1e3;--ink:#2b2416;--ink2:#5a4f3a;--ink3:#8a7d64;--line:#ddd2b8;--green:#2e6a4a;--green2:#e6f1e9;--red:#a33;--red2:#f9e6e3;--gold:#8a6a1f;--gold2:#f6ecd2}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;line-height:1.6}
+.wrap{max-width:520px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.card-t{font-size:17px;font-weight:800;margin-bottom:6px}
+.note{font-size:13px;color:var(--ink3)}
+.btn{width:100%;padding:13px;font-size:16px;font-weight:800;border:none;border-radius:12px;cursor:pointer;font-family:inherit;margin-top:9px}
+.b-green{background:var(--green);color:#fff}.b-ghost{background:#fff;color:var(--ink2);border:1px solid var(--line)}
+.b-red{background:#fff;color:var(--red);border:1px solid #f0c9c4}
+.out{margin-top:12px;font-size:13px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,monospace;background:#faf7ef;border:1px solid var(--line);border-radius:10px;padding:11px}
+.ok{background:var(--green2);color:var(--green);border:1px solid #bcdcc9;border-radius:10px;padding:11px;font-weight:700}
+.bad{background:var(--red2);color:var(--red);border:1px solid #f0c9c4;border-radius:10px;padding:11px;font-weight:700}
+input{width:100%;padding:12px;font-size:18px;font-weight:700;border:1px solid var(--line);border-radius:10px;font-family:inherit;margin-top:8px;letter-spacing:4px;text-align:center}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.logo{font-size:30px}
+h1{font-size:19px;margin:0}.h2{font-size:12.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="logo">🚜</div>
+    <div>
+      <h1>TRACTOR WALA</h1>
+      <div class="h2">Edge Function जाँच — PIN लगा है या नहीं</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">🔑 पिन डालकर जाँचो</div>
+    <div class="note">नीचे पिन भरो और "जाँच करो" दबाओ। अगर सर्वर ने मना किया तो पिन सही है और सुरक्षा चालू है।</div>
+    <div style="font-size:12.5px;margin-top:8px;color:#8a7d64">अभी इस्तेमाल हो रहा फ़ंक्शन: <b id="fnName">… ढूँढ रहे हैं</b></div>
+    <input id="pin" type="password" inputmode="numeric" placeholder="पिन">
+    <button class="btn b-green" id="go">जाँच करो</button>
+    <div class="out" id="out">—</div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">⚡ बिना पिन के (यह भी मना होना चाहिए)</div>
+    <div class="note">अगर यह भी डेटा दे दे, तो नया कोड अभी deploy नहीं हुआ।</div>
+    <button class="btn b-ghost" id="goNoPin">बिना पिन — डेटा माँगो</button>
+  </div>
+
+  <div class="card">
+    <div class="card-t">📌 अगर "PIN ग़लत है" आए</div>
+    <div class="note">तो मतलब नया कोड लाइव है और सुरक्षा चालू हो गई ✅</div>
+  </div>
+</div>
+
+<script>
+var CFG = {
+  url: 'https://kmzgjgnkdzedfnlotlzz.supabase.co',
+  key:  'sb_publishable_KLDAPB5LQ40rnNUYa7vrVA_ZdfV5xxX',
+  apiNames: ['smooth-responder', 'smooth-function', 'tw-api']
+};
+var API = CFG.url + '/functions/v1/' + CFG.apiNames[0];
+var API_NAME = CFG.apiNames[0];
+var $ = function(id){ return document.getElementById(id); };
+
+/* पहले यह पता करो कि असली फ़ंक्शन कौन-सा है (जो जवाब दे) */
+async function findApi(){
+  for (var i=0;i<CFG.apiNames.length;i++){
+    var u = CFG.url + '/functions/v1/' + CFG.apiNames[i];
+    try{
+      var ctl=new AbortController(); var t=setTimeout(function(){ctl.abort();},8000);
+      var r = await fetch(u+'?action=ping',{ method:'POST',
+        headers:{ 'Content-Type':'application/json', apikey:CFG.key, Authorization:'Bearer '+CFG.key },
+        body:'{}', signal:ctl.signal });
+      clearTimeout(t);
+      if(r.ok){ API=u; API_NAME=CFG.apiNames[i]; return u; }
+    }catch(e){}
+  }
+  return null;
+}
+
+function show(txt, kind){
+  var head = '';
+  if (kind === 'secure-wrong') head = '<div class="ok">✅ सुरक्षा चालू है — ग़लत पिन को मना कर दिया गया</div>';
+  else if (kind === 'secure-ok') head = '<div class="ok">✅ सुरक्षा चालू है — सही पिन से डेटा आया</div>';
+  else if (kind === 'pin-rejected') head = '<div class="bad">🚫 सही पिन भी मना हो गया — कुछ गड़बड़ है (PIN बदला हो तो ऐप से दोबारा लगाओ)</div>';
+  else if (kind === 'open') head = '<div class="bad">⚠️ इस फ़ंक्शन पर सुरक्षा बंद है — बिना/ग़लत पिन के भी डेटा आ गया</div>';
+  else head = '<div class="busy">… जाँच हो रही है</div>';
+  $('out').innerHTML = head + '<div style="margin-top:8px;font-size:12px;color:#8a7d64">इस्तेमाल हुआ: <b>' + API_NAME + '</b></div>' +
+    '<div style="margin-top:6px">' + txt + '</div>';
+}
+async function call(action, pin, mode){
+  try{
+    var r = await fetch(API + '?action=' + action + (pin ? '&pin=' + encodeURIComponent(pin) : ''), {
+      headers: { 'Content-Type': 'application/json', apikey: CFG.key, 'Authorization': 'Bearer ' + CFG.key }
+    });
+    var t = await r.text();
+    var j = null; try { j = JSON.parse(t); } catch(e){}
+    var gotData = !!(j && j.ok === true && j.farmers);
+    var denied  = !!(j && j.ok === false);
+    var kind;
+    if (denied) {
+      /* मना किया गया — यह तभी ठीक है जब पिन ग़लत था या दिया ही नहीं */
+      kind = (mode === 'correct') ? 'pin-rejected' : 'secure-wrong';
+    } else {
+      /* डेटा आ गया — सही पिन पर ठीक, बाकी पर सुरक्षा बंद */
+      kind = (mode === 'correct') ? 'secure-ok' : 'open';
+    }
+    show(JSON.stringify(j || t, null, 1), kind);
+  }catch(e){
+    show('कॉल नहीं हो पाया: ' + (e.message||e), '');
+  }
+}
+$('go').addEventListener('click', function(){
+  var p = $('pin').value.replace(/[^0-9]/g,'');
+  if(!p){ $('out').textContent = 'पिन डालो'; return; }
+  var mode = (p === '969387') ? 'correct' : 'wrong';
+  call('farmers', p, mode);
+});
+$('goNoPin').addEventListener('click', function(){ call('farmers', '', 'none'); });
+$('pin').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('go').click(); });
+
+/* शुरू में ही फ़ंक्शन ढूँढ लो */
+findApi().then(function(u){
+  var b = $('fnName'); if (b) b.textContent = u ? API_NAME : 'कोई फ़ंक्शन नहीं मिला';
+});
+</script>
+</body>
+</html>
