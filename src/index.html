@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#f7f1e3" />
+<title>TRACTOR WALA — ट्रैक्टर बही-खाता | मालिक: संजय यादव</title>
+<meta name="description" content="TRACTOR WALA — संजय यादव (बिहार) का डिजिटल ट्रैक्टर डायरी, किसान खाता, टीना-आधारित हिसाब, सीजन P&L और पेपर-फड़ रसीद।" />
+<meta name="author" content="TRACTOR WALA" />
+<meta name="robots" content="index, follow" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="TRACTOR WALA" />
+<meta property="og:title" content="TRACTOR WALA — ट्रैक्टर बही-खाता" />
+<meta property="og:description" content="बिहार का डिजिटल ट्रैक्टर बही — डायरी, किसान खाता, टीना-आधारित हिसाब, सीजन P&L और WhatsApp रसीद।" />
+<meta property="og:image" content="assets/tractor-logo.svg" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="TRACTOR WALA — ट्रैक्टर बही-खाता" />
+<meta name="twitter:description" content="बिहार का डिजिटल ट्रैक्टर बही — डायरी, किसान खाता, सीजन P&L और रसीद।" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="TRACTOR WALA" />
+<meta name="format-detection" content="telephone=no" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" />
+<link rel="icon" href="assets/tractor-logo.svg" />
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<!-- ============ PAPER LEDGER BACKGROUND ============ -->
+<div class="paper-stage" aria-hidden="true">
+  <div class="paper-sheet"></div>
+  <div class="paper-rules"></div>
+  <div class="paper-margin"></div>
+  <div class="paper-grain"></div>
+</div>
+
+<!-- ============ APP SHELL ============ -->
+<div class="app-shell">
+
+  <!-- ---------- SIDEBAR (desktop) ---------- -->
+  <aside class="sidebar glass" id="sidebar">
+    <nav class="side-nav" id="sideNav"></nav>
+    <div class="side-foot">
+      <div class="side-foot-card">
+        <span class="side-foot-k">मालिक</span>
+        <strong>संजय यादव</strong>
+        <span class="side-foot-v">TRACTOR WALA · बिहार</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ---------- MAIN COLUMN ---------- -->
+  <div class="main-col">
+
+    <!-- ---------- TOP BAR ---------- -->
+    <header class="topbar glass" id="topbar">
+      <div class="brand" id="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 140" class="logo-svg" role="img">
+            <defs>
+              <filter id="roughTop" x="-20%" y="-20%" width="140%" height="140%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.022 0.031" numOctaves="3" seed="9" result="n"/>
+                <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+              </filter>
+              <linearGradient id="bodyTop" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#3d6350"/><stop offset="1" stop-color="#264436"/>
+              </linearGradient>
+            </defs>
+            <g filter="url(#roughTop)" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="72" cy="95" r="32" fill="#2b2620"/>
+              <circle cx="72" cy="95" r="32" fill="none" stroke="#1b1713" stroke-width="3"/>
+              <g stroke="#4a4238" stroke-width="4">
+                <path d="M72 63v64M40 95h64M49.4 72.4l45.2 45.2M94.6 72.4L49.4 117.6"/>
+              </g>
+              <circle cx="72" cy="95" r="12" fill="#8a5a2b" stroke="#5f3d1c" stroke-width="2.5"/>
+              <circle cx="72" cy="95" r="4" fill="#2b2620"/>
+              <circle cx="192" cy="100" r="21" fill="#2b2620"/>
+              <circle cx="192" cy="100" r="21" fill="none" stroke="#1b1713" stroke-width="3"/>
+              <g stroke="#4a4238" stroke-width="3.4">
+                <path d="M192 79v42M171 100h42M177 85l30 30M207 85l-30 30"/>
+              </g>
+              <circle cx="192" cy="100" r="8" fill="#8a5a2b" stroke="#5f3d1c" stroke-width="2.2"/>
+              <path d="M58 78c14-5 44-6 78-4l30 3c10 1 18 8 20 17l2 8" fill="none" stroke="#1f1a15" stroke-width="6"/>
+              <path d="M132 74l8-22c2-6 9-10 16-9l30 4c8 1 13 7 13 15v10z" fill="url(#bodyTop)" stroke="#1f1a15" stroke-width="4"/>
+              <path d="M196 62l10 1v9l-10 1z" fill="#d9a441" stroke="#1f1a15" stroke-width="2.6"/>
+              <path d="M200 64v7M204 65v6" stroke="#7a5a12" stroke-width="1.4"/>
+              <circle cx="134" cy="40" r="5.5" fill="#f3e2b6" stroke="#1f1a15" stroke-width="2.4"/>
+              <path d="M150 46l4-26c1-5 8-5 9 0l-2 27" fill="none" stroke="#1f1a15" stroke-width="4.6"/>
+              <path d="M150 22h10" stroke="#1f1a15" stroke-width="4"/>
+              <path d="M96 74v-9c0-3 3-5 6-4l12 3c3 1 4 3 4 6v6" fill="#b23a2e" stroke="#1f1a15" stroke-width="3.4"/>
+              <path d="M120 68l-8-14M112 54c-5-3-2-10 4-9 5 1 6 7 2 10" fill="none" stroke="#1f1a15" stroke-width="3"/>
+              <path d="M62 76V36c0-4 3-7 7-7h44c4 0 7 3 7 7v8" fill="none" stroke="#1f1a15" stroke-width="5"/>
+              <path d="M66 36h50" stroke="#8a5a2b" stroke-width="3"/>
+              <path d="M42 66c8-12 22-16 32-13" fill="none" stroke="#1f1a15" stroke-width="4.4"/>
+              <path d="M212 108l16 6" stroke="#1f1a15" stroke-width="4"/>
+              <path d="M38 70c-6 6-9 12-9 18" fill="none" stroke="#b23a2e" stroke-width="4"/>
+            </g>
+            <path d="M14 128c40-3 180-3 232 0" fill="none" stroke="#8a5a2b" stroke-width="3" stroke-linecap="round" opacity=".65"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">TRACTOR&nbsp;WALA</h1>
+          <p class="brand-sub">मालिक: संजय यादव <span class="dot">•</span> ट्रैक्टर बही-खाता</p>
+        </div>
+      </div>
+
+      <div class="season-strip-wrap">
+        <div class="season-strip" id="seasonStrip"></div>
+      </div>
+
+      <div class="top-actions">
+        <button class="sync-pill" id="syncPill" title="सर्वर की हालत"><i data-icon="cloud"></i><span id="syncPillText">सर्वर: नहीं जुड़ा</span></button>
+        <button class="btn btn-khata" id="btnKhataTop"><i data-icon="khata"></i><span>किसान खाता</span></button>
+        <button class="icon-btn" id="btnGearTop" title="सेटिंग्स — Firebase · Supabase"><i data-icon="gear"></i></button>
+        <button class="icon-btn only-mobile" id="btnMenuTop" title="मेन्यू"><i data-icon="menu"></i></button>
+      </div>
+    </header>
+
+    <!-- ---------- VIEW ROOT ---------- -->
+    <main class="view-root" id="viewRoot"></main>
+
+    <footer class="app-foot glass">
+      <span>TRACTOR WALA · डिजिटल ट्रैक्टर डायरी</span>
+      <span class="sep">•</span>
+      <span>मालिक: संजय यादव</span>
+      <span class="sep">•</span>
+      <span id="footSeason">सीजन: —</span>
+      <span class="sep">•</span>
+      <span>डेटा इसी फ़ोन में सुरक्षित है (ऑफ़लाइन)</span>
+    </footer>
+  </div>
+</div>
+
+<!-- ---------- FLOATING BOTTOM NAV (mobile) ---------- -->
+<nav class="bottom-nav glass" id="bottomNav"></nav>
+
+<!-- ---------- OVERLAYS ---------- -->
+<div id="modalRoot"></div>
+<div id="toastRoot" class="toast-root"></div>
+<canvas id="fxCanvas" class="fx-canvas"></canvas>
+<div id="printRoot" class="print-root"></div>
+
+<!-- ---------- SCRIPTS (classic, file:// friendly) ---------- -->
+<script src="js/db.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/slip.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/views.js"></script>
+<script src="js/views2.js"></script>
+<script src="js/views3.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

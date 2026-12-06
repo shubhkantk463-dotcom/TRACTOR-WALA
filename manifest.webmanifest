@@ -1,0 +1,40 @@
+{
+  "name": "TRACTOR WALA — ट्रैक्टर बही-खाता",
+  "short_name": "TRACTOR WALA",
+  "description": "बिहार का डिजिटल ट्रैक्टर बही — डायरी, किसान खाता, टीना-आधारित हिसाब, सीजन P&L और WhatsApp रसीद।",
+  "lang": "hi",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f1e3",
+  "theme_color": "#f7f1e3",
+  "categories": [
+    "business",
+    "productivity",
+    "finance"
+  ],
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "नया काम",
+      "url": "./#new"
+    },
+    {
+      "name": "डायरी",
+      "url": "./#diary"
+    },
+    {
+      "name": "एंट्री पन्ना",
+      "url": "./entry.html"
+    }
+  ]
+}
