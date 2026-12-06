@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="TRACTOR WALA">
+  <defs>
+    <linearGradient id="icBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d6350"/>
+      <stop offset="1" stop-color="#264436"/>
+    </linearGradient>
+    <linearGradient id="icPaper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdf9f0"/>
+      <stop offset="1" stop-color="#f2e9d4"/>
+    </linearGradient>
+    <filter id="icRough" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.022 0.031" numOctaves="3" seed="9" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+
+  <!-- कागज़ की पृष्ठभूमि -->
+  <rect width="512" height="512" rx="112" fill="url(#icPaper)"/>
+  <g stroke="#e6dcc4" stroke-width="1.6" opacity=".85">
+    <path d="M0 96h512M0 160h512M0 224h512M0 288h512M0 352h512M0 416h512"/>
+  </g>
+  <path d="M62 0v512" stroke="#e0b48a" stroke-width="2" opacity=".55"/>
+
+  <!-- ट्रैक्टर (लोगो, बीच में) -->
+  <g transform="translate(256 250) scale(1.18) translate(-130 -70)" filter="url(#icRough)" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="72" cy="95" r="32" fill="#2b2620"/>
+    <circle cx="72" cy="95" r="32" fill="none" stroke="#1b1713" stroke-width="3"/>
+    <g stroke="#4a4238" stroke-width="4">
+      <path d="M72 63v64M40 95h64M49.4 72.4l45.2 45.2M94.6 72.4L49.4 117.6"/>
+    </g>
+    <circle cx="72" cy="95" r="12" fill="#8a5a2b" stroke="#5f3d1c" stroke-width="2.5"/>
+    <circle cx="72" cy="95" r="4" fill="#2b2620"/>
+    <circle cx="192" cy="100" r="21" fill="#2b2620"/>
+    <circle cx="192" cy="100" r="21" fill="none" stroke="#1b1713" stroke-width="3"/>
+    <g stroke="#4a4238" stroke-width="3.4">
+      <path d="M192 79v42M171 100h42M177 85l30 30M207 85l-30 30"/>
+    </g>
+    <circle cx="192" cy="100" r="8" fill="#8a5a2b" stroke="#5f3d1c" stroke-width="2.2"/>
+    <path d="M58 78c14-5 44-6 78-4l30 3c10 1 18 8 20 17l2 8" fill="none" stroke="#1f1a15" stroke-width="6"/>
+    <path d="M132 74l8-22c2-6 9-10 16-9l30 4c8 1 13 7 13 15v10z" fill="url(#icBody)" stroke="#1f1a15" stroke-width="4"/>
+    <path d="M196 62l10 1v9l-10 1z" fill="#d9a441" stroke="#1f1a15" stroke-width="2.6"/>
+    <path d="M200 64v7M204 65v6" stroke="#7a5a12" stroke-width="1.4"/>
+    <circle cx="134" cy="40" r="5.5" fill="#f3e2b6" stroke="#1f1a15" stroke-width="2.4"/>
+    <path d="M150 46l4-26c1-5 8-5 9 0l-2 27" fill="none" stroke="#1f1a15" stroke-width="4.6"/>
+    <path d="M150 22h10" stroke="#1f1a15" stroke-width="4"/>
+    <path d="M96 74v-9c0-3 3-5 6-4l12 3c3 1 4 3 4 6v6" fill="#b23a2e" stroke="#1f1a15" stroke-width="3.4"/>
+    <path d="M120 68l-8-14M112 54c-5-3-2-10 4-9 5 1 6 7 2 10" fill="none" stroke="#1f1a15" stroke-width="3"/>
+    <path d="M62 76V36c0-4 3-7 7-7h44c4 0 7 3 7 7v8" fill="none" stroke="#1f1a15" stroke-width="5"/>
+    <path d="M66 36h50" stroke="#8a5a2b" stroke-width="3"/>
+    <path d="M42 66c8-12 22-16 32-13" fill="none" stroke="#1f1a15" stroke-width="4.4"/>
+    <path d="M212 108l16 6" stroke="#1f1a15" stroke-width="4"/>
+    <path d="M38 70c-6 6-9 12-9 18" fill="none" stroke="#b23a2e" stroke-width="4"/>
+  </g>
+
+  <!-- ज़मीन की लकीर -->
+  <path d="M46 452c60-4 360-4 420 0" fill="none" stroke="#8a5a2b" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+</svg>
