@@ -1,0 +1,42 @@
+# =============================================================================
+#  TRACTOR WALA — Cloudflare Pages हेडर (_headers)
+#  कैशिंग + सुरक्षा हेडर।
+# =============================================================================
+
+# ---- सुरक्षा हेडर (सब पेजों पर) ----
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), camera=(), microphone=(self), payment=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# ---- ऐप की फ़ाइलें: हमेशा ताज़ा (नया push तुरंत दिखे) ----
+/index.html
+  Cache-Control: no-cache, must-revalidate
+  Cache-Control: no-store, must-revalidate
+
+/entry.html
+  Cache-Control: no-cache, must-revalidate
+  Cache-Control: no-store, must-revalidate
+
+/edge-check.html
+  Cache-Control: no-cache, must-revalidate
+
+/config.js
+  Cache-Control: no-cache, must-revalidate
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: public, max-age=3600
+
+# ---- स्टैटिक संसाधन: लंबे समय तक कैश (1 साल) ----
+/icon-192.png
+  Cache-Control: public, max-age=31536000, immutable
+/icon-512.png
+  Cache-Control: public, max-age=31536000, immutable
+/apple-touch-icon.png
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
