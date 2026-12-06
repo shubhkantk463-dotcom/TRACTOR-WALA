@@ -1,0 +1,49 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages (auto-enable)
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: तैयार करें — सिर्फ़ ऐप की फ़ाइलें
+        run: |
+          mkdir -p _site/assets _site/supabase
+          cp index.html entry.html edge-check.html 404.html config.js manifest.webmanifest robots.txt _site/
+          cp .nojekyll _site/.nojekyll
+          cp assets/icon.svg assets/tractor-logo.svg _site/assets/
+          cp supabase/schema.sql supabase/keepalive.sql _site/supabase/
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          enablement: true
