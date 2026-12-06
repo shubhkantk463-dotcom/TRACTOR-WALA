@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>TRACTOR WALA — एंट्री डालें</title>
+<meta name="theme-color" content="#f6f1e4" />
+<style>
+:root{
+  --paper:#f6f1e4; --paper2:#fffdf7; --ink:#2b2620; --ink2:#5b5347; --ink3:#8a8072;
+  --line:#ddd2ba; --green:#2e6a4a; --green2:#e7f2ea; --red:#b23a2e; --red2:#fdeeee;
+  --gold:#8a5a2b; --gold2:#fdf4e0; --shadow:0 2px 10px rgba(80,60,20,.10);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;
+  font-size:16px; line-height:1.5; padding-bottom:40px;
+  background-image:radial-gradient(circle at 20% 10%,rgba(255,255,255,.6),transparent 45%),
+                   repeating-linear-gradient(0deg,rgba(160,140,100,.045) 0 1px,transparent 1px 34px);
+}
+.wrap{max-width:560px;margin:0 auto;padding:14px 14px 30px}
+.top{display:flex;align-items:center;gap:10px;padding:6px 2px 12px}
+.logo{width:42px;height:42px;border-radius:50%;background:var(--paper2);border:1px solid var(--line);display:grid;place-items:center;font-size:20px;box-shadow:var(--shadow)}
+.t1{font-weight:800;font-size:17px;letter-spacing:.3px}
+.t2{font-size:12px;color:var(--ink3)}
+.card{background:var(--paper2);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card-t{font-weight:800;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:7px}
+label{display:block;font-size:12.5px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+input,select,textarea{
+  width:100%;padding:11px 12px;font-size:16px;font-family:inherit;color:var(--ink);
+  background:#fff;border:1px solid var(--line);border-radius:10px;outline:none;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(46,106,74,.13)}
+textarea{min-height:62px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.chip{padding:8px 12px;border:1px solid var(--line);background:#fff;border-radius:999px;font-size:13.5px;font-weight:700;color:var(--ink2)}
+.chip.on{background:var(--green2);border-color:var(--green);color:var(--green)}
+.btn{width:100%;padding:15px;font-size:17px;font-weight:800;border:none;border-radius:12px;cursor:pointer;font-family:inherit}
+.btn-main{background:var(--green);color:#fff;box-shadow:0 3px 12px rgba(46,106,74,.28)}
+.btn-main:active{transform:translateY(1px)}
+.btn-main[disabled]{opacity:.55}
+.btn-ghost{background:#fff;color:var(--ink2);border:1px solid var(--line);padding:11px;font-size:14px;font-weight:700;border-radius:10px;cursor:pointer;font-family:inherit}
+.note{font-size:12.5px;color:var(--ink3);line-height:1.65}
+.pin{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.pin input{width:100%;height:58px;text-align:center;font-size:26px;font-weight:800;padding:0;letter-spacing:10px;text-indent:10px;-webkit-letter-spacing:10px}
+.rowlist{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.rowlist:last-child{border-bottom:none}
+.ok{background:var(--green2);color:var(--green);border:1px solid #bcdcc9;border-radius:10px;padding:11px 13px;font-weight:700;font-size:14px}
+.err{background:var(--red2);color:var(--red);border:1px solid #f0c9c4;border-radius:10px;padding:11px 13px;font-weight:700;font-size:14px}
+.busy{background:var(--gold2);color:var(--gold);border:1px solid #e8d3a8;border-radius:10px;padding:11px 13px;font-weight:700;font-size:14px}
+.hdr-badge{font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--green2);color:var(--green);border:1px solid #bcdcc9}
+.hdr-badge.off{background:var(--red2);color:var(--red);border-color:#f0c9c4}
+.hide{display:none!important}
+.big{font-size:22px;font-weight:800}
+/* आज का सारांश */
+.sum{display:flex;gap:8px;margin:0 0 12px}
+.sum .s{flex:1;min-width:0;background:var(--gold2);border:1px solid #e8d3a8;border-radius:12px;padding:8px 9px}
+.sum .s b{display:block;font-size:18px;font-weight:800;color:var(--gold);line-height:1.25}
+.sum .s span{font-size:10.5px;color:var(--ink3);font-weight:700}
+/* तेज़ी: मात्रा के क्विक बटन */
+.qtychips{display:flex;gap:6px;margin-top:8px}
+.qtychips button{flex:1;min-width:40px;padding:10px 0;border:1px solid var(--line);background:#fff;
+  border-radius:10px;font-family:inherit;font-size:15px;font-weight:800;color:var(--ink2);cursor:pointer}
+.qtychips button:active{background:var(--green2);border-color:var(--green);color:var(--green)}
+/* माइक (बोलकर डालें) */
+.mic{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 11px;font-size:16px;cursor:pointer;line-height:1}
+.mic.on{background:var(--green);color:#fff;border-color:var(--green)}
+.rowlabel{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rowlabel label{margin:0}
+/* किसान सर्च — नाम + आस-पास के नाम */
+.fl-list{margin-top:8px;max-height:46vh;overflow:auto}
+.fl-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--paper2);
+  border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:6px;font-size:15px;
+  font-family:inherit;color:var(--ink);cursor:pointer}
+.fl-item.same{border-color:var(--green);background:var(--green2)}
+.fl-item b{font-size:16px}
+.fl-v{color:var(--ink3);font-size:12.5px}
+.fl-m{color:var(--ink3);font-size:12px;margin-left:auto}
+.fl-n{background:var(--gold2);color:var(--gold);border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700}
+.fl-group{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--paper2)}
+.fl-group-h{display:flex;justify-content:space-between;gap:8px;padding-bottom:5px;border-bottom:1px dashed var(--line)}
+.fl-group-h b{font-size:15.5px}
+.fl-group-h span{color:var(--ink3);font-size:12px}
+
+/* बड़े टैप टारगेट (मोबाइल पर हाथ से आसान) */
+input,select{font-size:16px}
+.btn{min-height:48px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="logo">🚜</div>
+    <div style="flex:1">
+      <div class="t1">TRACTOR WALA — एंट्री डालें</div>
+      <div class="t2">सीधे सर्वर पर जाता है · ऐप अपने आप ताज़ा हो जाएगा</div>
+    </div>
+    <span class="hdr-badge off" id="netBadge">जुड़ रहा…</span>
+  </div>
+
+  <!-- पिन -->
+  <div class="card" id="pinCard">
+    <div class="card-t">🔑 पिन डालें</div>
+    <div class="note">घर का <b id="pinLenTxt">PIN</b>। यह आपने ऐप में <b>बैकअप → एंट्री पन्ने का PIN</b> से बनाया होगा।
+      पिन सही होते ही नीचे का फ़ॉर्म खुल जाएगा। (अगर PIN सेट ही नहीं है, तो यह स्क्रीन छोटी हो जाएगी और फ़ॉर्म सीधा खुलेगा।)</div>
+    <div class="pin">
+      <input id="pinIn" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="••••" />
+    </div>
+    <div id="pinMsg"></div>
+    <button class="btn btn-ghost" id="pinBtn" style="width:100%;margin-top:8px">आगे बढ़ें</button>
+  </div>
+
+  <!-- फ़ॉर्म -->
+  <div id="formWrap" class="hide">
+    <div id="noPinWarn" class="hide" style="background:var(--gold2);color:var(--gold);border:1px solid #e8d3a8;border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:700;margin-bottom:12px">
+      ⚠ अभी PIN सेट नहीं है — कोई भी इस पन्ने से एंट्री कर सकता है।
+      ऐप में <b>बैकअप → एंट्री पन्ने का PIN → नया PIN बनाओ</b> दबाएँ।
+    </div>
+    <div class="card">
+      <div class="card-t">👨‍🌾 किसान</div>
+      <input id="farmerSearch" class="input" placeholder="नाम लिखिए — वही नाम और आस-पास के नाम दिखेंगे" autocomplete="off" />
+      <input type="hidden" id="farmer" />
+      <input type="hidden" id="farmerName" />
+      <div id="farmerList" class="fl-list"></div>
+      <div class="note" style="margin-top:7px">नाम टाइप करते ही नाम मिल जाएगा — वही नाम सबसे पहले दिखेगा। नया किसान? नीचे "नया किसान जोड़ें" दबाएँ।</div>
+      <button class="btn btn-ghost" id="newFarmerBtn" style="width:100%;margin-top:9px">➕ नया किसान जोड़ें</button>
+    </div>
+
+    <div class="card" id="newFarmerCard" style="display:none">
+      <div class="card-t">➕ नया किसान</div>
+      <label>किसान का नाम *</label>
+      <input id="nfName" placeholder="जैसे: राम जी" />
+      <div class="grid2">
+        <div><label>मोबाइल</label><input id="nfMobile" inputmode="numeric" placeholder="10 अंक" /></div>
+        <div><label>गाँव / टोला</label><input id="nfVillage" /></div>
+      </div>
+      <label>खेती का नाम</label>
+      <input id="nfField" placeholder="जैसे: बेलवा खेत" />
+      <button class="btn btn-ghost" id="nfSave" style="width:100%;margin-top:12px">किसान सेव करें</button>
+    </div>
+
+    <div class="card">
+      <div class="card-t">🚜 काम की एंट्री</div>
+      <div class="sum">
+        <div class="s"><b id="sumCount">0</b><span>आज की एंट्री</span></div>
+        <div class="s"><b id="sumBill">₹0</b><span>आज का बिल</span></div>
+        <div class="s"><b id="sumPaid">₹0</b><span>आज की जमा</span></div>
+      </div>
+      <label>तारीख</label>
+      <input id="eDate" type="date" />
+      <label>खेती का नाम</label>
+      <input id="eField" placeholder="जैसे: बेलवा खेत" />
+      <label>फसल</label>
+      <select id="eCrop"></select>
+      <label>काम</label>
+      <select id="eImpl"></select>
+      <div class="grid2">
+        <div><label>माप (यूनिट)</label><select id="eUnit"></select></div>
+        <div>
+          <div class="rowlabel">
+            <label>मात्रा</label>
+            <button class="mic" id="micBtn" type="button" title="बोलकर डालें">🎤</button>
+          </div>
+          <input id="eQty" inputmode="decimal" placeholder="जैसे: 2" />
+          <div class="qtychips" id="qtyChips">
+            <button type="button" data-q="1">1</button>
+            <button type="button" data-q="2">2</button>
+            <button type="button" data-q="5">5</button>
+            <button type="button" data-q="10">10</button>
+            <button type="button" data-q="20">20</button>
+          </div>
+        </div>
+      </div>
+      <label>दर (₹) — खाली छोड़ें तो रेट कार्ड से लगेगी</label>
+      <input id="eRate" inputmode="decimal" placeholder="रेट कार्ड से अपने आप" />
+      <label>जमा (₹) — अभी नकद/ऑनलाइन दिया</label>
+      <input id="ePaid" inputmode="decimal" placeholder="0" />
+      <label>जमा का तरीका</label>
+      <div class="chips" id="modeChips">
+        <span class="chip on" data-m="cash">नगद</span>
+        <span class="chip" data-m="upi">ऑनलाइन</span>
+        <span class="chip" data-m="pending">अभी बकाया</span>
+      </div>
+      <label>टिप्पणी</label>
+      <textarea id="eNote" placeholder="कुछ ख़ास (ज़रूरी नहीं)"></textarea>
+      <button class="btn btn-main" id="saveBtn" style="margin-top:14px">सेव करें ✅</button>
+      <div id="saveMsg" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-t">📋 आज की एंट्रियाँ <span class="hdr-badge" id="todayCount">0</span></div>
+      <div id="todayList"><div class="note">लोड हो रहा है…</div></div>
+    </div>
+  </div>
+
+  <div class="note" style="text-align:center;margin-top:14px">
+    TRACTOR WALA · Supabase (Postgres) पर सीधे लिखता है · कोई डेटा कभी मिटता नहीं
+  </div>
+</div>
+
+<!-- क्लाइंट कॉन्फ़िग (root/config.js) -->
+<script src="config.js"></script>
+<script>
+/* ============================================================
+   कॉन्फ़िग — Supabase (सर्वर) से जुड़ने के लिए
+   ============================================================ */
+var CFG = {
+  /* config.js से पढ़ा (एक जगह से key बदलने के लिए) — नीचे का मान सिर्फ़ fallback है */
+  url:  (window.TW_CONFIG && window.TW_CONFIG.supabase && window.TW_CONFIG.supabase.url)
+          || 'https://kmzgjgnkdzedfnlotlzz.supabase.co',
+  key:  (window.TW_CONFIG && window.TW_CONFIG.supabase && window.TW_CONFIG.supabase.anonKey)
+          || 'sb_publishable_KLDAPB5LQ40rnNUYa7vrVA_ZdfV5xxX',
+  /* फ़ंक्शन का नाम: पहले 'smooth-responder' (सुरक्षित — PIN हर जगह लगाता है),
+     फिर 'smooth-function', फिर 'tw-api' — जो भी जवाब दे वही असली है */
+  apiNames: ['smooth-responder', 'smooth-function', 'tw-api'],
+  api: ''
+};
+CFG.api = CFG.url + '/functions/v1/' + CFG.apiNames[0];
+var PIN = '';
+var FARMERS = [];
+
+/* ---- छोटे हेल्पर ---- */
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function num(v){ var n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?0:n; }
+function money(n){ return '₹'+Math.round(num(n)).toLocaleString('en-IN'); }
+function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function msg(el, kind, text){ el.innerHTML='<div class="'+kind+'">'+esc(text)+'</div>'; }
+
+/* ---- सर्वर से बात ---- */
+/* फ़ंक्शन का सही नाम ढूँढो (पहला जो जवाब दे वही सही है) */
+async function findApi(){
+  for (var i=0;i<CFG.apiNames.length;i++){
+    var u = CFG.url + '/functions/v1/' + CFG.apiNames[i];
+    try{
+      var ctl=new AbortController(); var t=setTimeout(function(){ctl.abort();},8000);
+      var r = await fetch(u+'?action=ping',{ method:'POST',
+        headers:{ 'Content-Type':'application/json', apikey:CFG.key, Authorization:'Bearer '+CFG.key },
+        body:'{}', signal:ctl.signal });
+      clearTimeout(t);
+      if(r.ok){ CFG.api=u; return u; }
+    }catch(e){}
+  }
+  throw new Error('सर्वर फ़ंक्शन नहीं मिला — Supabase → Edge Functions में tw-api deploy है या नहीं देखें');
+}
+
+async function api(action, body){
+  var ctl = new AbortController();
+  var timer = setTimeout(function(){ ctl.abort(); }, 15000);
+  var r;
+  try {
+    r = await fetch(CFG.api + '?action=' + encodeURIComponent(action), {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'apikey':CFG.key, 'Authorization':'Bearer ' + CFG.key },
+      body: JSON.stringify(body||{}),
+      signal: ctl.signal
+    });
+  } catch(e) {
+    throw new Error('सर्वर से बात नहीं हो पाई — इंटरनेट देखें (या Edge Function deploy है या नहीं)');
+  } finally { clearTimeout(timer); }
+  var j = null; try { j = await r.json(); } catch(e){}
+  if(!r.ok || !j || j.ok===false){
+    throw new Error((j && j.error) ? j.error : ('सर्वर से जवाब नहीं ('+r.status+')'));
+  }
+  return j;
+}
+
+/* ---- पिन ---- */
+function pinValue(){ return ($('pinIn').value || '').replace(/[^0-9]/g,''); }
+
+/* सर्वर पर PIN लगा है या नहीं? + कितने अंक का है
+   PIN_LEN = 0 का मतलब "अंकों की संख्या पता नहीं" — तब 12 अंक तक ले लेते हैं
+   और आगे बढ़ें बटन दबाना पड़ता है (ग़लती से काटे नहीं) */
+var PIN_LEN = 0;
+async function pinInfo(){
+  try{
+    var r = await fetch(CFG.url+'/rest/v1/tw_settings?select=value&key=eq.entry_pin&limit=1',
+      { headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } });
+    if(!r.ok) return { on:false, len:0 };
+    var j = await r.json();
+    var v = (j && j.length) ? (j[0].value||null) : null;
+    if(!v || !v.hash) return { on:false, len:0 };
+    var L = parseInt(v.len||0,10);
+    if(!L || L<4 || L>12) L = 0;      /* len नहीं है — अंक काटें नहीं */
+    PIN_LEN = L;
+    return { on:true, len:L };
+  }catch(e){ return { on:false, len:0 }; }
+}
+
+/* फ़ॉर्म खोलो */
+function startForm(){
+  $('pinCard').classList.add('hide');
+  $('formWrap').classList.remove('hide');
+  loadFarmers();
+  loadToday();
+}
+function wirePin(){
+  var el = $('pinIn');
+  if(!el) return;
+  el.addEventListener('focus', function(){ el.select(); });
+  el.addEventListener('input', function(){
+    var max = PIN_LEN ? PIN_LEN : 12;
+    el.value = el.value.replace(/[^0-9]/g,'').slice(0, max);
+    if(PIN_LEN && pinValue().length === PIN_LEN) $('pinBtn').click();
+  });
+  el.addEventListener('keydown', function(e){ if(e.key === 'Enter') $('pinBtn').click(); });
+}
+$('pinBtn').addEventListener('click', function(){
+  PIN = pinValue();
+  if(PIN.length<4){ msg($('pinMsg'),'err', (PIN_LEN ? PIN_LEN : '4') + ' अंक का पिन डालें'); return; }
+  $('pinMsg').innerHTML='';
+  $('pinBtn').disabled=true; $('pinBtn').textContent='जाँच रहा है…';
+  api('farmers', { pin: PIN }).then(function(j){
+    FARMERS = j.farmers || [];
+    fillFarmers();
+    startForm();
+  }).catch(function(e){
+    msg($('pinMsg'),'err','PIN ग़लत — ' + (e.message||''));
+    try { $('pinIn').value=''; $('pinIn').focus(); } catch(e2){}
+  }).finally(function(){
+    $('pinBtn').disabled=false; $('pinBtn').textContent='आगे बढ़ें';
+  });
+});
+
+/* किसान सूची लाओ (पिन ठीक होने पर या PIN लगा ही न हो) */
+async function loadFarmers(){
+  try{
+    var j = await api('farmers', { pin: PIN });
+    FARMERS = j.farmers || [];
+    fillFarmers();
+    applyLast();          /* पिछली एंट्री के हिसाब से फ़ॉर्म तैयार */
+  }catch(e){
+    var w = $('noPinWarn');
+    if(w){ w.classList.remove('hide');
+      w.innerHTML = '⚠ किसान की सूची नहीं आई — ' + TWish(e.message||'') +
+        '<br>ऐप में <b>बैकअप → एंट्री पन्ने का PIN</b> से पहले PIN बनाएँ, और सर्वर पर <b>schema.sql</b> चला हो तो ठीक हो जाएगा।'; }
+  }
+}
+function TWish(s){ return String(s).replace(/[<>&]/g,''); }
+
+/* ---- पिछली एंट्री याद रखो (पापा को बार-बार न चुनना पड़े) ---- */
+var LAST_KEY='tw_entry_last_v1';
+function lastGet(){ try{ return JSON.parse(localStorage.getItem(LAST_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function lastSet(o){ try{ localStorage.setItem(LAST_KEY, JSON.stringify(o||{})); }catch(e){} }
+function setMode(m){
+  MODE=m;
+  document.querySelectorAll('#modeChips .chip').forEach(function(x){
+    x.classList.toggle('on', x.dataset.m===m);
+  });
+}
+function applyLast(){
+  var L=lastGet();
+  try{
+    if(L.farmer && $('farmer')){ $('farmer').value=L.farmer; if(L.farmerName){ $('farmerName').value=L.farmerName; var fs=$('farmerSearch'); if(fs) fs.value=L.farmerName; } }
+    if(L.crop && $('eCrop')) $('eCrop').value=L.crop;
+    if(L.impl && $('eImpl')){ $('eImpl').value=L.impl; $('eImpl').dispatchEvent(new Event('change')); }
+    if(L.unit && $('eUnit')) $('eUnit').value=L.unit;
+    if(L.field && $('eField')) $('eField').value=L.field;
+    if(L.mode) setMode(L.mode);
+  }catch(e){}
+}
+
+/* ---- आवाज़ से मात्रा/काम/माप (बोलकर डालें) ---- */
+var NUMW={'शून्य':0,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'सात':7,'आठ':8,'नौ':9,'दस':10,'बीस':20,'पचास':50,
+  'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,'nine':9,'ten':10,'twenty':20};
+var WORKW={'जुताई':'jutaai','बुवाई':'buvai','बुआई':'buvai','कल्ची':'kaltchi','खेताई':'kaltchi','निराई':'niraee','गुड़ाई':'niraee',
+  'ढुलाई':'dhulai','दंवरी':'dani','दनवरी':'dani','थ्रेशर':'dani','कटाई':'kataai','नलाई':'nalai','सिंचाई':'nalai'};
+var UNITW={'टीना':'टीना','आदमी':'आदमी','कट्ठा':'कट्ठा','कठ्ठा':'कट्ठा','बीघा':'बीघा','एकड़':'एकड़','अकड़':'एकड़','ट्रिप':'ट्रिप',
+  'बोरी':'बोरी','मन':'मन','क्विंटल':'क्विंटल','घंटा':'घंटा','ढाला':'ढाला','बेर':'बेर','टोला':'टोला'};
+function parseNum(s){
+  s=String(s||'');
+  var d=s.match(/\d+(\.\d+)?/);
+  if(d) return parseFloat(d[0]);
+  var low=s.toLowerCase();
+  for(var w in NUMW){ if(low.indexOf(w)>=0) return NUMW[w]; }
+  return 0;
+}
+function applyVoice(txt){
+  txt=String(txt||'').trim();
+  if(!txt) return;
+  var n=parseNum(txt);
+  if(n>0){ $('eQty').value = num($('eQty').value) ? (num($('eQty').value)+n) : n; }
+  for(var w in WORKW){ if(txt.indexOf(w)>=0){ $('eImpl').value=WORKW[w]; $('eImpl').dispatchEvent(new Event('change')); break; } }
+  for(var u in UNITW){ if(txt.indexOf(u)>=0){ $('eUnit').value=UNITW[u]; break; } }
+  var rest=txt.replace(/\d+(\.\d+)?/g,'');
+  for(var k in NUMW){ rest=rest.split(k).join(' '); }
+  for(var k2 in WORKW){ rest=rest.split(k2).join(' '); }
+  for(var k3 in UNITW){ rest=rest.split(k3).join(' '); }
+  rest=rest.replace(/\s+/g,' ').trim();
+  if(rest) $('eNote').value = ($('eNote').value ? $('eNote').value+' ' : '') + rest;
+  msg($('saveMsg'),'ok','🎤 सुना: ' + txt);
+}
+(function setupMic(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var b = $('micBtn');
+  if(!SR || !b){ if(b) b.style.display='none'; return; }
+  var rec=null, on=false;
+  b.addEventListener('click', function(){
+    try{
+      if(on && rec){ rec.stop(); return; }
+      rec = new SR();
+      rec.lang='hi-IN'; rec.interimResults=false; rec.maxAlternatives=1;
+      rec.onstart=function(){ on=true; b.classList.add('on'); b.textContent='⏹'; b.title='रुकें'; };
+      rec.onend=function(){ on=false; b.classList.remove('on'); b.textContent='🎤'; b.title='बोलकर डालें'; };
+      rec.onerror=function(ev){ msg($('saveMsg'),'err','🎤 नहीं चला — माइक की इजाज़त दे दें'); };
+      rec.onresult=function(ev){
+        var t='';
+        try{ t = ev.results[0][0].transcript || ''; }catch(e){}
+        applyVoice(t);
+      };
+      rec.start();
+    }catch(e){ msg($('saveMsg'),'err','माइक शुरू नहीं हुआ'); }
+  });
+})();
+
+/* ---- किसान — नाम से खोजो (वही नाम + आस-पास के नाम) ---- */
+function normName(s){ return String(s==null?'':s).trim().toLowerCase().replace(/\s+/g,' '); }
+function nameScore(f, q){
+  var n=normName(f.name), s=normName(q);
+  if(!s) return 1;
+  if(n===s) return 100;                                   /* वही नाम */
+  if(n.indexOf(s)===0) return 80;                         /* नाम से शुरू */
+  if(n.indexOf(s)>0) return 60;                           /* नाम में कहीं */
+  var w=s.split(/[\s,.\-]+/);
+  for(var i=0;i<w.length;i++){ if(w[i].length>1 && n.indexOf(w[i])>=0) return 40; }
+  var k=0;                                                /* क्रम से मिलते अक्षर (रजेश → राजेश) */
+  for(var j=0;j<n.length && k<s.length;j++){ if(n[j]===s[k]) k++; }
+  if(k>=Math.max(2, Math.ceil(s.length*0.6))) return 20;
+  if(normName(f.village).indexOf(s)>=0) return 15;
+  if(String(f.mobile||'').indexOf(s)>=0) return 15;
+  return 0;
+}
+/* एक ही नाम = एक ही खाता (हज़ारों एंट्री वाला भी एक ही नाम के नीचे) */
+function farmerGroups(){
+  var g={}, order=[];
+  FARMERS.forEach(function(f){
+    var k=normName(f.name);
+    if(!k) return;
+    if(!g[k]){ g[k]={name:f.name, village:f.village||'', mobile:f.mobile||'', ids:[], rows:[]}; order.push(k); }
+    g[k].ids.push(f.id);
+    g[k].rows.push(f);
+    if(!g[k].village && f.village) g[k].village=f.village;
+    if(!g[k].mobile && f.mobile) g[k].mobile=f.mobile;
+  });
+  return order.map(function(k){ return g[k]; });
+}
+function renderFarmerList(q){
+  var groups=farmerGroups(), scored=[];
+  groups.forEach(function(g){
+    var best=0;
+    g.rows.forEach(function(f){ var sc=nameScore(f,q); if(sc>best) best=sc; });
+    if(best>0) scored.push({g:g, score:best});
+  });
+  scored.sort(function(a,b){ return b.score-a.score || a.g.name.localeCompare(b.g.name); });
+  var box=$('farmerList');
+  if(!scored.length){
+    box.innerHTML='<div class="note">कोई नाम नहीं मिला — नीचे "नया किसान जोड़ें" दबाएँ।</div>';
+    return;
+  }
+  box.innerHTML = scored.map(function(x){
+    var g=x.g;
+    return '<button type="button" class="fl-item' + (x.score>=100?' same':'') + '" data-fid="'+esc(g.ids[0])+'" data-fname="'+esc(g.name)+'">'
+      + '<b>'+esc(g.name)+'</b>'
+      + (g.village?' <span class="fl-v">'+esc(g.village)+'</span>':'')
+      + (g.mobile?' <span class="fl-m">'+esc(g.mobile)+'</span>':'')
+      + (g.ids.length>1?' <span class="fl-n">'+g.ids.length+' खाते</span>':'')
+      + '</button>';
+  }).join('');
+  box.querySelectorAll('[data-fid]').forEach(function(b){
+    b.addEventListener('click', function(){ pickFarmer(b.dataset.fid, b.dataset.fname); });
+  });
+}
+function pickFarmer(id, name){
+  $('farmer').value=id;
+  $('farmerName').value=name||'';
+  var fs=$('farmerSearch');
+  if(fs) fs.value=name||'';
+  renderFarmerList(fs?fs.value:'');
+}
+function fillFarmers(){
+  renderFarmerList($('farmerSearch')?$('farmerSearch').value:'');
+}
+(function(){
+  var fs=$('farmerSearch');
+  if(fs) fs.addEventListener('input', function(){ renderFarmerList(fs.value); });
+})();
+$('newFarmerBtn').addEventListener('click', function(){
+  var c=$('newFarmerCard');
+  c.style.display = (c.style.display==='none') ? 'block' : 'none';
+});
+$('nfSave').addEventListener('click', function(){
+  var name=$('nfName').value.trim();
+  if(!name){ alert('किसान का नाम डालें'); return; }
+  $('nfSave').disabled=true;
+  api('write-farmer',{ pin:PIN, name:name, mobile:$('nfMobile').value.trim(),
+    village:$('nfVillage').value.trim(), field_name:$('nfField').value.trim() })
+   .then(function(j){
+     FARMERS.push(j.farmer); fillFarmers(); pickFarmer(j.farmer.id, j.farmer.name);
+     $('newFarmerCard').style.display='none';
+     $('nfName').value=''; $('nfMobile').value=''; $('nfVillage').value=''; $('nfField').value='';
+   })
+   .catch(function(e){ alert(e.message); })
+   .finally(function(){ $('nfSave').disabled=false; });
+});
+
+/* ---- एंट्री सेव ---- */
+var MODE='cash';
+document.querySelectorAll('#modeChips .chip').forEach(function(c){
+  c.addEventListener('click', function(){
+    document.querySelectorAll('#modeChips .chip').forEach(function(x){ x.classList.remove('on'); });
+    c.classList.add('on'); MODE=c.dataset.m;
+  });
+});
+
+/* क्विक मात्रा — एक टैप में 1/2/5/10/20 */
+document.querySelectorAll('#qtyChips button').forEach(function(b){
+  b.addEventListener('click', function(){
+    $('eQty').value = b.dataset.q;
+    try { $('eQty').focus(); } catch(e){}
+  });
+});
+
+/* डबल-टैप से दोहरी एंट्री रोकना */
+var lastSig='', lastSigT=0;
+function sigOf(b){ return [b.farmer_id,b.impl_id,b.unit,b.qty,b.entry_date].join('|'); }
+
+$('saveBtn').addEventListener('click', function(){
+  var farmer=$('farmer').value;
+  if(!farmer){ msg($('saveMsg'),'err','पहले किसान चुनें'); return; }
+  var qty=num($('eQty').value);
+  if(qty<=0){ msg($('saveMsg'),'err','मात्रा डालें'); return; }
+  var fnm = $('farmerName').value || (function(){
+    var f=FARMERS.filter(function(x){return x.id===farmer;})[0]; return f?f.name:'';
+  })();
+  var body={
+    pin:PIN, farmer_id:farmer, farmer_name:fnm,
+    entry_date:$('eDate').value || today(),
+    entry_time:new Date().toTimeString().slice(0,5),
+    field_name:$('eField').value.trim(),
+    crop:$('eCrop').value, impl_id:$('eImpl').value,
+    impl_name:($('eImpl').selectedOptions[0]&&$('eImpl').selectedOptions[0].text)||'',
+    unit:$('eUnit').value, qty:qty,
+    rate_manual:num($('eRate').value)||null,
+    paid_now:num($('ePaid').value)||0,
+    mode:MODE, note:$('eNote').value.trim()
+  };
+  /* अगर यही एंट्री 1.5 मिनट के अंदर-बाहर पहले भी सेव हुई है → दोबारा पूछो (ग़लती से दो टैप) */
+  var sig=sigOf(body);
+  if(sig===lastSig && (Date.now()-lastSigT) < 90000){
+    if(!confirm('यही एंट्री अभी-अभी सेव हुई लगती है।\nफिर से सेव करना है? (रद्द = हटाओ)')) return;
+  }
+  $('saveBtn').disabled=true; $('saveBtn').textContent='सेव हो रहा है…';
+  msg($('saveMsg'),'busy','सर्वर पर लिखा जा रहा है…');
+  api('write-entry', body).then(function(j){
+    var paid=num($('ePaid').value);
+    var e=j.entry||{};
+    msg($('saveMsg'),'ok','हो गया ✅ · '+(e.impl_name||'काम')+' · '+money(e.amount||0)+(paid>0?(' · जमा '+money(paid)):''));
+    lastSig=sig; lastSigT=Date.now();
+    /* अगली एंट्री के लिए तैयार — किसान/काम/माप/दर याद रखो */
+    lastSet({ farmer: farmer, farmerName: fnm, crop:$('eCrop').value, impl:$('eImpl').value,
+              unit:$('eUnit').value, field:$('eField').value.trim(), mode:MODE });
+    $('eQty').value=''; $('ePaid').value=''; $('eNote').value='';
+    try { $('eQty').focus(); } catch(e){}
+    loadToday();
+  }).catch(function(e){
+    msg($('saveMsg'),'err', e.message);
+  }).finally(function(){
+    $('saveBtn').disabled=false; $('saveBtn').textContent='सेव करें ✅';
+  });
+});
+
+/* ---- आज की एंट्रियाँ + आज का सारांश ---- */
+function loadToday(){
+  var d=today();
+  fetch(CFG.url+'/rest/v1/tw_entries?select=id,entry_time,farmer_id,impl_name,unit,qty,amount,paid,mode&entry_date=eq.'+d+'&order=entry_time.desc',
+    { headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } })
+   .then(function(r){ return r.json(); })
+   .then(function(rows){
+     if(!rows || !rows.length){
+       $('todayList').innerHTML='<div class="note">आज अभी कोई एंट्री नहीं।</div>';
+       $('todayCount').textContent='0';
+       $('sumCount').textContent='0'; $('sumBill').textContent='₹0'; $('sumPaid').textContent='₹0';
+       return;
+     }
+     $('todayCount').textContent=rows.length;
+     var bill=0, paid=0;
+     rows.forEach(function(e){ bill+=num(e.amount); paid+=num(e.paid); });
+     $('sumCount').textContent=rows.length;
+     $('sumBill').textContent=money(bill);
+     $('sumPaid').textContent=money(paid);
+     /* एक ही नाम वाले की सारी एंट्री एक ही नाम के नीचे दिखें */
+     var byName={}, order=[];
+     rows.forEach(function(e){
+       var f=FARMERS.filter(function(x){return x.id===e.farmer_id;})[0];
+       var nm=f?f.name:(e.farmer_id||'—');
+       var k=normName(nm);
+       if(!byName[k]){ byName[k]={name:nm, rows:[], amount:0}; order.push(k); }
+       byName[k].rows.push(e); byName[k].amount+=num(e.amount);
+     });
+     $('todayList').innerHTML = order.map(function(k){
+       var g=byName[k];
+       var inner = g.rows.map(function(e){
+         return '<div class="rowlist" style="padding:7px 0 7px 10px"><div>· '+esc(e.impl_name||'काम')
+           +'<div style="font-size:12px;color:var(--ink3)">'+esc(e.entry_time||'')+' · '+esc(e.unit||'')+' '+esc(e.qty||0)+'</div></div>'
+           +'<div style="text-align:right"><b>'+money(e.amount)+'</b><div style="font-size:12px;color:var(--ink3)">'+esc(e.mode||'')+'</div></div></div>';
+       }).join('');
+       return '<div class="fl-group"><div class="fl-group-h"><b>'+esc(g.name)+'</b>'
+         +'<span>'+g.rows.length+' एंट्री · '+money(g.amount)+'</span></div>'+inner+'</div>';
+     }).join('');
+   })
+   .catch(function(){
+     $('todayList').innerHTML='<div class="note">सर्वर से नहीं आया (नेटवर्क?)</div>';
+     $('sumCount').textContent='—'; $('sumBill').textContent='—'; $('sumPaid').textContent='—';
+   });
+}
+
+/* ---- शुरुआती तैयारी ---- */
+(function init(){
+  wirePin();
+  $('eDate').value = today();
+  var CROPS=['धान','गेहूँ','मक्का','मसूरी','अरहर','सरसों','तिल','आलू','मूँग','उरद','चना','जौ','सोयाबीन','सनई','ज्वार','ऊस','लसिम'];
+  var IMPLS=[
+    {id:'jutaai',name:'जुताई',units:['टीना','आदमी','कट्ठा','बीघा','एकड़','घंटा']},
+    {id:'buvai',name:'बुवाई (सीड ड्रिल)',units:['टीना','आदमी','कट्ठा','बीघा','एकड़','घंटा']},
+    {id:'kaltchi',name:'कल्ची / खेताई',units:['टीना','आदमी','कट्ठा','बीघा','एकड़','घंटा']},
+    {id:'niraee',name:'निराई / गुड़ाई',units:['टीना','आदमी','कट्ठा','बीघा','घंटा']},
+    {id:'dhulai',name:'ढुलाई (ट्रॉली)',units:['ट्रिप','टीना','घंटा']},
+    {id:'dani',name:'दंवरी / थ्रेशर',units:['ढाला','बेर','बोरी','मन','क्विंटल','ट्रिप']},
+    {id:'kataai',name:'कटाई (हार्वेस्टर)',units:['टीना','आदमी','कट्ठा','बीघा','एकड़']},
+    {id:'nalai',name:'नलाई / सिंचाई',units:['घंटा','टीना','एकड़']}
+  ];
+  var UNITS=['टीना','आदमी','कट्ठा','बीघा','एकड़','ट्रिप','बोरी','मन','क्विंटल','घंटा','ढाला','बेर','टोला'];
+  $('eCrop').innerHTML=CROPS.map(function(c){return '<option>'+c+'</option>';}).join('');
+  $('eImpl').innerHTML=IMPLS.map(function(i){return '<option value="'+i.id+'">'+i.name+'</option>';}).join('');
+  $('eUnit').innerHTML=UNITS.map(function(u){return '<option>'+u+'</option>';}).join('');
+  function syncUnits(){
+    var imp=IMPLS.filter(function(i){return i.id===$('eImpl').value;})[0];
+    var keep=$('eUnit').value;
+    var list=(imp&&imp.units&&imp.units.length)?imp.units:UNITS;
+    $('eUnit').innerHTML=list.map(function(u){return '<option>'+u+'</option>';}).join('');
+    if(list.indexOf(keep)>=0) $('eUnit').value=keep;
+  }
+  $('eImpl').addEventListener('change',syncUnits); syncUnits();
+
+  /* पहले फ़ंक्शन ढूँढो, फिर PIN जाँचो */
+  findApi().then(function(u){
+    console.log('Edge Function:', u);
+    startPinCheck();
+  }).catch(function(e){
+    var b=$('netBadge'); if(b){ b.textContent='फ़ंक्शन नहीं मिला'; b.classList.add('off'); }
+    msg($('pinMsg'),'err', e.message);
+  });
+
+  function startPinCheck(){
+  /* PIN लगा है या नहीं + कितने अंक का */
+  pinInfo().then(function(info){
+    if(info.on){
+      var t=$('pinLenTxt');
+      if(t) t.textContent = info.len ? (info.len + ' अंकों का PIN') : 'PIN';
+      var pin=$('pinIn');
+      if(pin){ pin.maxLength = info.len ? info.len : 12; pin.placeholder = new Array((info.len||6)+1).join('•'); }
+      $('pinCard').classList.remove('hide');
+      $('formWrap').classList.add('hide');
+      try { $('pinIn').focus(); } catch(e){}          /* पिन अपने-आप फ़ोकस हो */
+    }else{
+      $('pinCard').classList.add('hide');
+      $('formWrap').classList.remove('hide');
+      $('noPinWarn').classList.remove('hide');
+      loadFarmers(); loadToday();
+    }
+  });
+  }
+
+  /* सर्वर से जुड़ाव जाँच */
+  fetch(CFG.url+'/rest/v1/tw_farmers?select=id&limit=1',{ headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } })
+    .then(function(r){
+      var b=$('netBadge');
+      if(r.ok){ b.textContent='सर्वर जुड़ा ✅'; b.classList.remove('off'); }
+      else { b.textContent='सर्वर से दिक्कत ('+r.status+')'; }
+    })
+    .catch(function(){ $('netBadge').textContent='नेटवर्क नहीं है'; });
+})();
+</script>
+</body>
+</html>
