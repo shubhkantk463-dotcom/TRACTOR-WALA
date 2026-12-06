@@ -1,0 +1,52 @@
+# =============================================================================
+#  TRACTOR WALA — Supabase Keep-Alive (GitHub Actions)
+# =============================================================================
+#  हर 3 दिन एक हल्की रीड भेजता है ताकि Supabase Free Plan का प्रोजेक्ट
+#  7 दिन की निष्क्रियता से PAUSE न हो।
+#
+#  सेटअप (एक बार):
+#   1. रिपॉज़िटरी → Settings → Secrets and variables → Actions → New repository secret
+#   2. दो secrets डालें:
+#         SUPABASE_URL      = https://kmzgjgnkdzedfnlotlzz.supabase.co
+#         SUPABASE_ANON_KEY = आपका anon (publishable) key
+#      (service_role key यहाँ कभी न डालें)
+#   3. यह फ़ाइल .github/workflows/keepalive.yml के नाम से रखें — बस, हो गया।
+#
+#  अगर प्रोजेक्ट PAUSED हुआ तो run लाल (failure) दिखेगा और कारण लिखा होगा।
+# =============================================================================
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # हर 3 दिन, सुबह 06:10 UTC (11:40 भारत समय) — GitHub के क्रॉन में थोड़ी देरी हो सकती है
+    - cron: '10 6 1-31/3 * *'
+  workflow_dispatch:      # चाहें तो खुद भी चला सकते हैं
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Supabase को जगाए रखो
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          echo "पिंग कर रहे हैं: $SUPABASE_URL"
+          CODE=$(curl -sS -I -o /dev/null -w '%{http_code}' --max-time 25 \
+                 "$SUPABASE_URL/rest/v1/tw_farmers?select=id&limit=1" \
+                 -H "apikey: $SUPABASE_ANON_KEY" \
+                 -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "HTTP कोड: $CODE"
+          case "$CODE" in
+            200|204)
+              echo "✅ सर्वर ज़िंदा है — प्रोजेक्ट PAUSE नहीं होगा" ;;
+            401|403)
+              echo "❌ key/परमिशन की गड़बड़ी — anon key दोबारा जाँचें"; exit 1 ;;
+            522|523|524|503|504|502)
+              echo "❌ प्रोजेक्ट PAUSED है — Supabase डैशबोर्ड से Resume दबाएँ"; exit 1 ;;
+            404)
+              echo "⚠️ टेबल नहीं मिली (schema.sql नहीं चला) — पर सर्वर ज़िंदा है" ;;
+            *)
+              echo "❌ अज्ञात एरर — HTTP $CODE"; exit 1 ;;
+          esac
