@@ -32,6 +32,11 @@ SCRIPTS = [
 FROM_SRC = {"index.html", "css/styles.css", "assets/tractor-logo.svg"}
 
 
+def strip_css(css):
+    """CSS ke comments hata do — file chhoti hoti hai, kaam koi nahi bigadta."""
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+
+
 def read(rel):
     base = SRC if rel in FROM_SRC or rel.startswith("js/") else ROOT
     with open(os.path.join(base, rel), encoding="utf-8") as f:
@@ -40,7 +45,7 @@ def read(rel):
 
 def main():
     html = read("index.html")
-    css = read("css/styles.css")
+    css = strip_css(read("css/styles.css"))
     svg = read("assets/tractor-logo.svg")
     svg_inline = re.sub(r"<\?xml[^>]*\?>", "", svg).strip()
     svg_inline = svg_inline.replace('id="rough"', 'id="roughS"').replace('id="body"', 'id="bodyS"')
