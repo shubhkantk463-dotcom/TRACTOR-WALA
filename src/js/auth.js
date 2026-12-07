@@ -121,6 +121,30 @@
     if (TW.app && TW.app.refresh) TW.app.refresh();
   };
 
+  /* ---------------- Gmail magic-link (Supabase OTP) ----------------
+     सबसे आसान तरीका: अपना Gmail डालो → Supabase एक लिंक भेजता है →
+     क्लिक करते ही लॉगिन। न Google Cloud Console, न पासवर्ड। */
+  A.sendMagicLink = async function (email) {
+    const c = conf();
+    if (!c.url || !email) return false;
+    try {
+      const r = await fetch(c.url.replace(/\/$/, '') + '/auth/v1/otp', {
+        method: 'POST',
+        headers: { apikey: c.key || '', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email,
+          create_user: true,
+          email_redirect_to: location.origin + location.pathname
+        })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.msg || j.error || j.message || ('HTTP ' + r.status));
+      return true;
+    } catch (e) {
+      throw e;
+    }
+  };
+
   /* ---------------- Gmail (Google OAuth) ---------------- */
   A.startOAuth = async function (provider) {
     const c = conf();
@@ -255,6 +279,9 @@
       '<input class="auth-in" id="authCode" type="password" inputmode="numeric" placeholder="पहुँच कोड (अगर माँगा हो)" autocomplete="off">' +
       '<button class="auth-btn" id="authGo">Gmail (Google) से लॉगिन करें</button>' +
       '<button class="auth-btn auth-alt" id="authGoGh">GitHub से लॉगिन करें</button>' +
+      '<div class="auth-or">या</div>' +
+      '<input class="auth-in" id="authMail" type="email" placeholder="आपका Gmail (लिंक भेजें)" autocomplete="email">' +
+      '<button class="auth-btn auth-alt2" id="authMailBtn">मेरे Gmail को लॉगिन लिंक भेजें</button>' +
       '<div class="auth-msg ' + (kind || 'err') + '" id="authMsg">' + esc(msg || '') + '</div>' +
       '</div></div>';
   }
@@ -280,6 +307,26 @@
     };
     if (go) go.addEventListener('click', function () { login('google', go); });
     if (goGh) goGh.addEventListener('click', function () { login('github', goGh); });
+
+    /* Gmail magic-link */
+    const mailIn = document.getElementById('authMail');
+    const mailBtn = document.getElementById('authMailBtn');
+    if (mailBtn) mailBtn.addEventListener('click', async function () {
+      const em = (mailIn && mailIn.value ? mailIn.value : '').trim();
+      if (!em || em.indexOf('@') < 0) { msgEl.textContent = 'सही Gmail डालें'; msgEl.className = 'auth-msg err'; return; }
+      mailBtn.disabled = true;
+      msgEl.textContent = 'लिंक भेज रहे हैं…';
+      msgEl.className = 'auth-msg ok';
+      try {
+        await A.sendMagicLink(em);
+        msgEl.textContent = 'लिंक भेज दिया ✅ — अपने Gmail के इनबॉक्स में देखें (और स्पैम फ़ोल्डर भी)';
+        msgEl.className = 'auth-msg ok';
+      } catch (e) {
+        msgEl.textContent = 'लिंक नहीं भेजा: ' + (e.message || e);
+        msgEl.className = 'auth-msg err';
+      }
+      mailBtn.disabled = false;
+    });
   }
   A.mountGate = mountGate;
 
