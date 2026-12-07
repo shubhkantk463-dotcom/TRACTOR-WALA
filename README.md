@@ -26,6 +26,7 @@
 | 🔒 **PIN + एन्क्रिप्टेड वॉल्ट** | पापा का पन्ना 6 अंक के PIN से; Firebase वॉल्ट एन्क्रिप्टेड |
 | 🗄️ **डेटा कभी नहीं मिटता** | "डिलीट" = आर्काइव; वापस लाने का विकल्प हमेशा मौजूद |
 | 📊 **मास्टर CSV** | किसान + काम + भुगतान — एक फ़ाइल, Excel/LibreOffice में खुलती है |
+| 🔐 **निजी परिवार मोड** | Gmail से लॉगिन — 10-15 लोग, एक हिसाब, बाहर वालों को कुछ नहीं दिखे |
 
 ---
 
@@ -54,6 +55,42 @@ supabase: {
 
 > 🔐 कभी **service_role** key / PAT / database password को config.js में या किसी भी public repo में न डालें। सिर्फ़ **publishable** key ही सार्वजनिक हो सकती है (वैसा ही बनाया गया है)।
 
+
+---
+
+## 👨‍👩‍👧‍👦 निजी परिवार मोड (10-15 लोग, Gmail से लॉगिन)
+
+**हिसाब सार्वजनिक नहीं होना चाहिए** — तो यह मोड चालू करें:
+
+| |
+|---|---|
+| 🔑 **लॉगिन** | हर किसी को पहले अपने **Gmail** से लॉगिन करना होगा |
+| 🚪 **RLS** | anon (बिना लॉगिन) को कुछ नहीं दिखता — सिर्फ़ बुलाए हुए सदस्य |
+| ➕ **बुलाना** | सेटिंग्स → परिवार → Gmail डालकर "बुलाएँ" → वो पहली बार लॉगिन करते ही जुड़ जाए |
+| 🔑 **पहुँच कोड** | चाहें तो family_code सेट करके एक और परत लगा सकते हैं |
+| 👴 **पापा का पन्ना** | वैसा ही चलता है (PIN) |
+
+👉 **पूरी गाइड:** [SUPABASE-FAMILY-SETUP.md](SUPABASE-FAMILY-SETUP.md)
+
+चालू करने के लिए बस दो काम:
+
+1. Supabase → SQL Editor → `supabase/private-mode.sql` चलाएँ (अपना Gmail पहले डालें)
+2. `config.js` में `requireLogin: true`
+
+---
+
+## 🚚 डेटा एक जगह से दूसरी जगह ले जाएँ (माइग्रेशन)
+
+~~~bash
+# पुराने प्रोजेक्ट का डेटा निकालो (JSON + हर टेबल का CSV)
+python3 tools/export-project.py --out data-export.zip
+
+# नए प्रोजेक्ट में उठाओ (पहले --dry-run ज़रूर)
+python3 tools/migrate.py --from-json data-export.zip --to-url https://xxxx.supabase.co --to-key sb_publishable_... --dry-run
+python3 tools/migrate.py --from-json data-export.zip --to-url https://xxxx.supabase.co --to-key sb_publishable_...
+~~~
+
+ID सहित सारी पंक्तियाँ जाती हैं, और घर (household) का ID भी मिला दिया जाता है ताकि RLS उन्हें दिखाए।
 ---
 
 ## 🌐 लाइव (Live) — खुद देख लो
@@ -81,7 +118,9 @@ src/                     असली स्रोत (index.html + css + js)
   js/voice.js            हिंदी बोलकर एंट्री
   js/slip.js             कैनवास रसीद/फ़र्दा
 tools/build.py           src/ → रूट index.html (single-file build)
-tools/test/              प्लेराइट टेस्ट (66+ जाँच)
+tools/test/              प्लेराइट टेस्ट (66+ जाँच + लॉगिन-गेट 18)
+tools/export-project.py   प्रोजेक्ट का डेटा निकालो (JSON + CSV)
+tools/migrate.py          डेटा एक प्रोजेक्ट से दूसरे में ले जाओ
 tools/deploy-cloudflare.py  Cloudflare Pages Direct Upload
 supabase/                schema.sql, RLS, pg_cron, Edge Functions, keepalive
 config.js                ← अपनी Supabase/Firebase यहाँ डालें
