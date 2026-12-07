@@ -112,6 +112,23 @@ $tw$;
 grant execute on function public.tw_invite_member(text) to authenticated;
 grant execute on function public.tw_members_list() to authenticated;
 
+/* 6b) ऐप खुद पूछे — साइट public है या private?
+       private-mode.sql चलते ही ऐप अपने आप लॉगिन-गेट दिखा देगा,
+       config.js में requireLogin लिखने की भी ज़रूरत नहीं। */
+create or replace function public.tw_site_mode() returns text
+language sql stable security definer set search_path = public as $tw$
+  select case
+    when exists (
+      select 1 from pg_policies p
+      where p.schemaname = 'public' and p.tablename = 'tw_farmers'
+        and 'anon' = any (p.roles)
+    ) then 'public'
+    else 'private'
+  end;
+$tw$;
+
+grant execute on function public.tw_site_mode() to anon, authenticated;
+
 /* 7) पहला सदस्य (मालिक) — अपना Gmail यहाँ डालें */
 insert into public.tw_invites (email) values ('OWNER_EMAIL_YAHAN_DALEN')
 on conflict (email) do nothing;
