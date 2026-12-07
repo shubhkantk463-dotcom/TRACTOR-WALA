@@ -946,3 +946,16 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .fs-l{ font-weight:700; color:var(--green); min-width:74px; }
 .fs-v{ background:rgba(255,255,255,.65); border:1px solid var(--border); border-radius:6px; padding:1px 6px; }
 .done-kv{ background:rgba(63,107,82,.08); border-radius:8px; padding:8px 10px; }
+
+/* ===== परिवार लॉगिन (Gmail) — private mode ===== */
+.auth-gate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(36,28,20,.55);backdrop-filter:blur(3px);padding:18px}
+.auth-card{width:100%;max-width:390px;background:var(--paper-hi);border:1px solid #c9b98f;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.32);padding:22px 20px 18px;text-align:center}
+.auth-logo{width:58px;height:58px;margin:0 auto 10px;display:block}
+.auth-title{font-family:"Noto Serif Devanagari",serif;font-weight:700;font-size:21px;color:var(--ink);margin:0 0 6px}
+.auth-sub{font-size:13px;color:var(--ink-3);margin:0 0 16px;line-height:1.6}
+.auth-in{width:100%;padding:12px;font-size:15px;border:1px solid #c9b98f;border-radius:10px;background:#fffdf7;margin-bottom:10px;text-align:center;letter-spacing:3px}
+.auth-btn{width:100%;padding:13px;font-size:16px;font-weight:700;border-radius:10px;border:1px solid var(--earth);background:var(--earth);color:#fff;cursor:pointer}
+.auth-btn:disabled{opacity:.65}
+.auth-msg{font-size:12.5px;margin-top:11px;min-height:17px}
+.auth-msg.err{color:#b23a2e}
+.auth-msg.ok{color:var(--green)}

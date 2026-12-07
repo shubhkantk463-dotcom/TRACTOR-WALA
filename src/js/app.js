@@ -555,7 +555,7 @@
   /* ---------------------------------------------------------
      boot
      --------------------------------------------------------- */
-  function boot() {
+  async function boot() {
     /* URL से सिंक कोड: index.html?sync=<code> — नए होस्ट (Vercel/Netlify) पर डेटा लाने का सबसे आसान रास्ता */
     try { if (TW.sync && TW.sync.applyUrlSync && TW.sync.applyUrlSync()) { /* वॉल्ट बदल गया */ } } catch (e) {}
     TW.boot();
@@ -581,7 +581,12 @@
       m.root.querySelectorAll('[data-mnav]').forEach((b) => b.addEventListener('click', () => { m.close(); app.go(b.dataset.mnav); }));
     });
 
-    /* लॉक हटा दिया गया — ऐप सीधे खुलता है (कोई पासवर्ड नहीं) */
+    /* परिवार लॉगिन (Gmail) — config.js में requireLogin:true हो तो पहले लॉगिन।
+       requireLogin नहीं है (सार्वजनिक मोड) तो ऐप सीधे खुलता है, जैसे पहले। */
+    if (TW.auth && TW.auth.gate) {
+      const allowed = await TW.auth.gate();
+      if (!allowed) return;
+    }
     app.render();
     startSync();
   }

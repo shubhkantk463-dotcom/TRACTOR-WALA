@@ -602,9 +602,11 @@
   const SB_TOKEN_KEY = 'tw_sb_session_v1';
   function sbCfg() { return cfg().supabase || {}; }
   function sbHeaders(c, extra) {
+    /* परिवार लॉगिन (private mode) हो तो आपके अपने JWT से जाए — RLS तभी पहचान लेता है */
+    const tok = (TW.auth && TW.auth.tokenSync) ? TW.auth.tokenSync() : null;
     const h = Object.assign({
       apikey: c.key || '',
-      Authorization: 'Bearer ' + (c.key || ''),
+      Authorization: 'Bearer ' + (tok || c.key || ''),
       'Content-Type': 'application/json'
     }, extra || {});
     return h;
