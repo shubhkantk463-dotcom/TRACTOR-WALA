@@ -1,101 +1,68 @@
-# ☁️ Cloudflare Pages — Deploy गाइड (TRACTOR WALA)
+# ☁️ Cloudflare पर लाइव करें
 
-100% free · unlimited bandwidth · free HTTPS · हर git push पर अपने आप deploy.
+यह repo **पहले से बना हुआ** है — रूट `index.html` ही पूरा ऐप है (सब JS/CSS अंदर)। इसलिए **build command खाली** रखना है, कुछ build करने की ज़रूरत नहीं।
 
 ---
 
-## रास्ता A — GitHub से अपने आप deploy (सिफ़ारिश)
+## तरीका A — Pages (*.pages.dev*) ✅ सबसे साफ़
 
-Push के बाद हर बदलाव अपने आप live हो जाएगा।
-
-### Step 1 — GitHub पर repo
-
-```bash
-gh auth login --web       # या मैं device code दे दूँगा
-./tools/push.sh           # repo बनाता है + main पर push
-```
-
-### Step 2 — Cloudflare में Pages प्रोजेक्ट बनाएँ
-
-सीधा लिंक (खोलते ही "Create a project" खुलेगा):
-
-👉 **https://dash.cloudflare.com/?to=/:account/pages/projects/new**
-
-बस **3 क्लिक**:
-
-1. **Create a project** → **Pages** टैब → **Connect to Git** दबाएँ
-2. GitHub अकाउंट चुनें → repo **TRACTOR-WALA** चुनें → **Begin setup**
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**
+2. GitHub अकाउंट चुनें → repo **TRACTOR-WALA** → **Begin setup**
 3. सेटिंग:
-   - **Framework preset:** None
-   - **Build command:** (खाली छोड़ दें)
-   - **Build output directory:** /
-   - **Root directory:** (खाली — अगर repo root में है तो)
+   - **Framework preset**: None
+   - **Build command**: *(खाली छोड़ दें)*
+   - **Build output directory**: `/`
+4. **Save and Deploy** → 1-2 मिनट में `https://TRACTOR-WALA.pages.dev` live ✅
 
-   → **Save and Deploy**
-
-बस। 1-2 मिनट में **https://TRACTOR-WALA.pages.dev** live हो जाएगा
-(अगर वह नाम पहले से लिया हो तो Cloudflare दूसरा नाम देगा — वही URL मिलेगा)।
+> हर push पर अपने आप deploy होगा (auto)।
 
 ---
 
-## रास्ता B — बिना GitHub, तुरंत (Direct Upload)
+## तरीका B — Workers (*.workers.dev*)
 
-GitHub से जुड़ाए बिना भी साइट जल्दी चला सकते हैं:
+अगर आपने **Worker** बनाया है (Create → Workers → Git से जोड़ा), तो इस repo में
+`wrangler.toml` + `worker.js` पहले से हैं ✅ — इसलिए build काम करेगा:
 
-1. https://dash.cloudflare.com → **Workers & Pages** → **Create application** → **Pages**
-2. **"Upload assets"** (Direct Upload) चुनें → project name डालें
-3. रिपॉज़िटरी की TRACTOR-WALA-Vercel-Netlify.zip फ़ाइल यहाँ छोड़ दें (drag & drop)
+- **Build command**: *(खाली)*
+- **Deploy command**: `npx wrangler deploy`
+- **Root directory**: `/`
 
-⚠️ **ध्यान:** इस रास्ते में auto-deploy नहीं होगा — हर बदलाव पर दोबारा upload करना होगा।
-सिर्फ़ "auto deploy on push" चाहिए तो रास्ता A लें।
+⚠️ **पहले यह error आता था**:
 
----
-
-## ⚙️ Build सेटिंग (रास्ता A के लिए)
-
-| सेटिंग | मान |
-|--------|-----|
-| Framework preset | None |
-| Build command | **(खाली)** |
-| Build output directory | **/** |
-| Root directory | *(खाली)* |
-
-> Build command खाली रखने की वजह: root index.html पहले से ही बना हुआ (single-file) है —
-> Cloudflare को बस वही serve करना है। जब src/ बदलें तो python3 tools/build.py
-> चलाकर नया root index.html बनाकर commit करें।
-
----
-
-## 🗂 क्या-क्या सेटअप है (फ़ाइलों में)
-
-| फ़ाइल | क्या करती है |
-|-------|-------------|
-| _headers | कैशिंग (ऐप की फ़ाइलें no-store, आइकन 1 साल) + सुरक्षा हेडर |
-| _redirects | साफ़ URL (/entry → /entry.html) + ब्रांडेड 404 |
-| manifest.webmanifest | PWA — फ़ोन में "Add to Home Screen" |
-| icon-192.png / icon-512.png | PWA आइकन |
-| 404.html | कागज़-जैसा 404 पेज |
-| robots.txt | सर्च इंजन के लिए |
-
----
-
-## 🔁 अगली बार deploy
-
-```bash
-# src/ में बदलाव
-python3 tools/build.py          # root index.html बनाओ
-git add -A && git commit -m "…"
-git push                        # Cloudflare अपने आप deploy करेगा
+```
+✘ [ERROR] Missing entry-point: The entry-point should be specified via the command line (e.g. wrangler deploy path/to/script) or the main config field.
 ```
 
+— यानी repo में `wrangler.toml` नहीं था। अब **repo में जुड़ गया है** ✅ (साथ में `worker.js`,
+जो repo की फ़ाइलें static assets की तरह serve करता है)।
+
+स्टेटस यहाँ देखो:
+**dash.cloudflare.com → Workers & Pages → tractor-wala → Deployments**
+
 ---
 
-## ❓ आम दिक्कतें
+## 🔒 निजी परिवार मोड (Gmail लॉगिन) — Cloudflare पर
 
-| दिक्कत | हल |
-|--------|-----|
-| Deploy हुआ पर पुराना दिख रहा है | _headers में no-store है — 1-2 बार refresh करें |
-| 404 आ रहा है | Build output directory / है, index.html नहीं — यह जाँचें |
-| config.js 404 | वह root index.html के साथ होना चाहिए (एक ही फ़ोल्डर) |
-| Build failed | Build command खाली रखें — कोई build ज़रूरी नहीं |
-| GitHub का repo नहीं दिख रहा | Cloudflare में GitHub फिर से authorize करें |
+Cloudflare deploy होने के बाद अगर हिसाब **सिर्फ़ अपने परिवार को** दिखना है:
+
+1. अपने Supabase project में `supabase/private-mode.sql` चलाएँ (पहले अपना Gmail डालें)
+2. **Authentication → Providers → Google** on करें + redirect URL डालें
+3. `config.js` में अपनी Supabase URL + publishable key और `requireLogin: true`
+4. Edge Function में `SUPABASE_SERVICE_ROLE_KEY` secret
+
+पूरी गाइड: **SUPABASE-FAMILY-SETUP.md**
+
+---
+
+## 🆘 अगर फिर भी fail हो
+
+| एरर | हल |
+|---|---|
+| `Missing entry-point` | repo में `wrangler.toml` नहीं है — नया push करें (या Build → Root directory `/` रखें) |
+| `404`/सफ़ेद पन्ना | `wrangler.toml` में `assets.directory = "./"` सही है या नहीं देखें |
+| `Authentication error` | Settings → Build → **Build API token** फिर से बनाएँ |
+| `pages.dev` नहीं मिल रहा | आप Worker बना रहे हैं — Pages के लिए नया Pages प्रोजेक्ट बनाएँ (तरीका A) |
+
+---
+
+**बस इतना ही करना है — बाकी ऐप पहले से तैयार है।** 🚜
