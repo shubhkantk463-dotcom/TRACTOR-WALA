@@ -155,6 +155,19 @@
     return html;
   }
 
+  /* ---------------- परिवार कार्ड (Gmail लॉगिन वाला निजी मोड) ---------------- */
+  function familyCardHtml() {
+    return '<div class="card" id="famCard"><div class="card-h"><div class="card-t">परिवार — कौन कौन हिसाब देख सकता है</div>' +
+      '<div class="card-sub">Gmail से लॉगिन करने वाले ही हिसाब देख सकते हैं</div></div>' +
+      '<div class="kv"><span>आप</span><b id="famMe">—</b></div>' +
+      '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
+      '<input class="input" id="famEmail" type="email" placeholder="परिवार वाले का Gmail" style="flex:1;min-width:210px">' +
+      '<button class="btn btn-primary" id="famInvite">' + U.svg('plus') + 'बुलाएँ</button>' +
+      '<button class="btn" id="famOut">बाहर करें</button></div>' +
+      '<div class="note-box" style="font-size:11.5px;margin-top:10px">बुलाया गया Gmail जब पहली बार लॉगिन करेगा, वह अपने आप परिवार में जुड़ जाएगा। डेटा कभी मिटता नहीं।</div>' +
+      '<div id="famList" class="stack mt" style="gap:6px"></div></div>';
+  }
+
   /* ---------------- यूनिफ़ाइड सेटिंग्स व्यू ---------------- */
   function settingsView(tab) {
     state.tab = tab || state.tab || 'app';
@@ -164,6 +177,7 @@
     html += tabBar(state.tab);
     if (state.tab === 'log') html += logPane();
     else html += baseSettings.render(true);
+    if (TW.auth && TW.auth.enabled && TW.auth.enabled()) html += familyCardHtml();
     html += '</div>';
     return html;
   }
@@ -321,6 +335,38 @@
       });
       const logClear = $('logClear');
       if (logClear) logClear.addEventListener('click', () => { S.clearLog(); TW.app.refresh(); });
+
+      /* ---- परिवार: लोग जोड़ें / बाहर करें ---- */
+      (async function family() {
+        if (!TW.auth || !TW.auth.enabled || !TW.auth.enabled()) return;
+        const me = $('famMe');
+        if (me) me.textContent = (TW.auth.email && TW.auth.email()) || '—';
+        const list = $('famList');
+        const members = await TW.auth.members();
+        if (list) {
+          if (!members.length) list.innerHTML = '<div class="note-box" style="font-size:12px">अभी कोई सदस्य नहीं — पहला Gmail बुलाएँ।</div>';
+          else list.innerHTML = members.map((m) => '<div class="kv"><span>' + TW.esc(m.display_name || '—') +
+            ' <small style="color:var(--ink-3)">' + TW.esc(m.email || '') + '</small></span><b>' + TW.esc(m.role || 'member') + '</b></div>').join('');
+        }
+      })();
+      const famInvite = $('famInvite');
+      if (famInvite) famInvite.addEventListener('click', async () => {
+        const em = (($('famEmail') || {}).value || '').trim();
+        if (!em || em.indexOf('@') < 0) { U.toast('सही Gmail डालें', 'err'); return; }
+        famInvite.disabled = true;
+        try {
+          const ok = await TW.auth.invite(em);
+          U.toast(ok ? 'बुलाया गया ✅ — पहली बार लॉगिन करते ही जुड़ जाएगा' : 'नहीं बुला पाया', ok ? 'ok' : 'err');
+          if (ok) { const i = $('famEmail'); if (i) i.value = ''; }
+        } catch (e) { U.toast('बुलाने में दिक्कत: ' + e.message, 'err'); }
+        famInvite.disabled = false;
+      });
+      const famOut = $('famOut');
+      if (famOut) famOut.addEventListener('click', async () => {
+        await TW.auth.signOut();
+        U.toast('लॉग आउट हो गया', 'info');
+        location.reload();
+      });
 
       /* ---- ऐप टैब (views2.js वाला सेटिंग्स) ---- */
       if (state.tab === 'app' && baseSettings.mount) baseSettings.mount(root);

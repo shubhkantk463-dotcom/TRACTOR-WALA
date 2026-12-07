@@ -51,15 +51,20 @@ async function sha256hex(text: string): Promise<string> {
 
 /* PIN की जाँच — सेटिंग्स में न हो तो डेव-मोड (खुला)
    अगर PIN सेट है और कॉलर ने PIN नहीं भेजा → मना (खुला नहीं) */
+/* private mode: जब SUPABASE_SERVICE_ROLE_KEY सेट हो, तो DB calls
+   service-role से जाती हैं (RLS से नहीं) — इसलिए PIN अनिवार्य है।
+   service-role नहीं है तो पुराना व्यवहार (कॉलर का JWT → RLS)। */
+let PRIVATE_MODE = false
+
 async function pinOk(client: any, pin: string): Promise<boolean> {
   const { data, error } = await client
     .from('tw_settings')
     .select('value')
     .eq('key', 'entry_pin')
     .limit(1)
-  if (error || !data || !data.length) return true      /* सेटिंग नहीं → खुला */
+  if (error || !data || !data.length) return !PRIVATE_MODE   /* सेटिंग नहीं → सार्वजनिक मोड में खुला */
   const v = data[0].value
-  if (!v || !v.hash) return true                      /* PIN सेट ही नहीं → खुला */
+  if (!v || !v.hash) return !PRIVATE_MODE                   /* PIN सेट ही नहीं → सार्वजनिक मोड में खुला */
   if (!pin) return false                              /* PIN सेट है, भेजा नहीं → मना */
   const h = await sha256hex(String(v.salt || '') + '|' + pin)
   return h === String(v.hash)
@@ -89,6 +94,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const env = Deno.env.toObject()
   const SUPABASE_URL = env.SUPABASE_URL || ''
   const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || env.SUPABASE_KEY || ''
+  const SUPABASE_SERVICE_KEY = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY || ''
+  PRIVATE_MODE = !!SUPABASE_SERVICE_KEY
   const auth = req.headers.get('Authorization') || ''
   const u = new URL(req.url)
   const action = u.searchParams.get('action') || 'ping'
@@ -109,9 +116,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ ok: false, error: 'SUPABASE_URL / SUPABASE_ANON_KEY सेट नहीं है' }, 500)
   }
 
-  /* कॉलर का JWT आगे → RLS लागू → सही घर का डेटा ही दिखे */
+  /* कॉलर का JWT आगे → RLS लागू → सही घर का डेटा ही दिखे
+     private mode में service-role key हो तो उससे जाती है (PIN से सुरक्षित) */
   const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: auth } },
+    global: { headers: { Authorization: PRIVATE_MODE ? ('Bearer ' + SUPABASE_SERVICE_KEY) : auth } },
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
