@@ -16,7 +16,7 @@
 
 /* ── 1) सिर्फ़ परिवार का सदस्य = घर का हिसाब देख सकता है ───────────── */
 create or replace function public.tw_member(h uuid) returns boolean
-language sql stable as $tw$
+language sql stable security definer set search_path = public as $tw$
   select exists (
     select 1 from public.tw_members m
     where m.user_id = auth.uid() and m.household_id = h
