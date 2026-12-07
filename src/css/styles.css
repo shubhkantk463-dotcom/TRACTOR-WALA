@@ -959,3 +959,4 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-msg{font-size:12.5px;margin-top:11px;min-height:17px}
 .auth-msg.err{color:#b23a2e}
 .auth-msg.ok{color:var(--green)}
+.auth-btn.auth-alt{background:#24292f;border-color:#24292f;margin-top:8px}
