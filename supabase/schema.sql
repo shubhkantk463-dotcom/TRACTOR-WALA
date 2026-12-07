@@ -38,16 +38,16 @@ begin
 end $tw$;
 
 -- हर टेबल में यही घर डाला जाएगा (default)
+-- tw_home() भी हमेशा उसी fixed ID पर — तभी उठाया गया डेटा दिखता है
 do $tw$
-declare h uuid;
+declare h constant uuid := '6892b572-8bc6-4268-b3c1-17b2a5f4b62b'::uuid;
 begin
-  select id into h from public.tw_households order by created_at limit 1;
   execute format(
     'create or replace function public.tw_home() returns uuid language sql stable as %L',
     format('select %L::uuid', h::text));
-  raise notice 'OK: tw_home()';
+  raise notice 'OK: tw_home() = %', h;
 exception when others then
-  raise notice 'FAIL tw_home: %', sqlerrm;
+  raise notice 'FAIL tw_home: %', sqrrm;
 end $tw$;
 
 -- घर के सदस्य (Supabase Auth uid → घर) — Papa लॉगिन करके अपना हिसाब देख सके
