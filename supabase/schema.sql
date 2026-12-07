@@ -24,13 +24,16 @@ create table if not exists public.tw_households (
   created_at  timestamptz not null default now()
 );
 
+/* परिवार का घर — ID हर project में एक जैसी रखी गई है, ताकि
+   (1) डेटा एक project से दूसरे में उठाया जा सके, और
+   (2) RLS उसे दिखाए (tw_allowed → tw_home)।
+   डेटा कभी delete नहीं होता — इसलिए यह घर हमेशा मौजूद रहेगा। */
 do $tw$
-declare h uuid;
+declare h constant uuid := '6892b572-8bc6-4268-b3c1-17b2a5f4b62b'::uuid;
 begin
-  select id into h from public.tw_households order by created_at limit 1;
-  if h is null then
-    insert into public.tw_households (name) values ('TRACTOR WALA') returning id into h;
-  end if;
+  insert into public.tw_households (id, name)
+  values (h, 'TRACTOR WALA')
+  on conflict (id) do nothing;
   raise notice 'OK: household %', h;
 end $tw$;
 

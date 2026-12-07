@@ -23,7 +23,7 @@ OUT = os.path.join(ROOT, "index.html")
 # क्रम में पहले config.js (बाकी सब इसे पढ़ते हैं)
 SCRIPTS = [
     "config.js",
-    "js/db.js", "js/ui.js", "js/charts.js", "js/slip.js", "js/voice.js", "js/sync.js",
+    "js/db.js", "js/ui.js", "js/auth.js", "js/charts.js", "js/slip.js", "js/voice.js", "js/sync.js",
     "js/views.js", "js/views2.js", "js/views3.js", "js/app.js",
 ]
 
