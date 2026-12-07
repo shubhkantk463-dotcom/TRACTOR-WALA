@@ -445,7 +445,7 @@ from public.tw_entries e group by e.household_id, e.entry_date;
 
 -- "क्या यह घर मेरा है?" — लॉगइन सदस्य हाँ, anon सिर्फ़ डिफ़ॉल्ट घर
 create or replace function public.tw_allowed(h uuid) returns boolean
-language sql stable as $tw$
+language sql stable security definer set search_path = public as $tw$
   select h = public.tw_home()
       or exists (
         select 1 from public.tw_members m
