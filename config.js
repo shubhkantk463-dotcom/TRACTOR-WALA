@@ -12,6 +12,14 @@
    ========================================================================== */
 (function () {
   window.TW_CONFIG = {
+    /* परिवार लॉगिन (private mode) —
+       false (सार्वजनिक): ऐप सीधे खुलता है, जैसा अब है।
+       true  (निजी):     हर किसी को पहले Gmail से लॉगिन करना होगा और
+                         वह परिवार का सदस्य हो (tw_members) — बाहर का कोई
+                         हिसाब नहीं देख पाएगा। बदलने के लिए:
+                           supabase/private-mode.sql  एक बार चलाएँ
+                         फिर नीचे requireLogin: true कर दें। */
+    requireLogin: false,
     supabase: {
       url: 'https://kmzgjgnkdzedfnlotlzz.supabase.co',
       anonKey: 'sb_publishable_KLDAPB5LQ40rnNUYa7vrVA_ZdfV5xxX'
