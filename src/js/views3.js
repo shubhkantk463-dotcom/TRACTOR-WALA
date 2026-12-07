@@ -177,7 +177,7 @@
     html += tabBar(state.tab);
     if (state.tab === 'log') html += logPane();
     else html += baseSettings.render(true);
-    if (TW.auth && TW.auth.enabled && TW.auth.enabled()) html += familyCardHtml();
+    if (TW.auth && ((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) html += familyCardHtml();
     html += '</div>';
     return html;
   }
@@ -338,7 +338,7 @@
 
       /* ---- परिवार: लोग जोड़ें / बाहर करें ---- */
       (async function family() {
-        if (!TW.auth || !TW.auth.enabled || !TW.auth.enabled()) return;
+        if (!TW.auth || !((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) return;
         const me = $('famMe');
         if (me) me.textContent = (TW.auth.email && TW.auth.email()) || '—';
         const list = $('famList');
