@@ -34,7 +34,7 @@ def chk(name, cond, extra=""):
     print(("  ✅ " if cond else "  ❌ ") + name + (("  — " + str(extra)) if extra else ""))
 
 
-def mock_routes(members, family_code):
+def mock_routes(members, family_code, site_mode=None):
     async def handler(route):
         u = route.request.url
         if "/auth/v1/token" in u:
@@ -42,6 +42,10 @@ def mock_routes(members, family_code):
             return
         if "/rest/v1/tw_members" in u:
             await route.fulfill(status=200, content_type="application/json", body=json.dumps(members))
+            return
+        if "tw_site_mode" in u:
+            body = json.dumps(site_mode) if site_mode else "[]"
+            await route.fulfill(status=200, content_type="application/json", body=body)
             return
         if "/rest/v1/tw_settings" in u:
             body = [] if not family_code else [{"key": "family_code", "value": {"code": family_code}}]
@@ -157,6 +161,20 @@ async def main():
         msg = await pg.locator("#authMsg").inner_text() if await pg.locator("#authMsg").count() else ""
         chk("5a) 'परिवार में नहीं जुड़ा' दिखा", "परिवार" in msg, msg[:60])
         chk("5b) ऐप बंद रहा", await pg.locator("#authGate").count() == 1)
+        await ctx.close()
+
+
+        # ---------- 6) server khud bol raha hai 'private' (config flag ke bina) ----------
+        ctx = await b.new_context(viewport={"width": 1200, "height": 900})
+        await ctx.add_init_script("""try{
+            localStorage.setItem('tw_sync_cfg_v2', JSON.stringify({supabase:{on:false},firebase:{on:false},auto:false,pollSec:9999,includeDemo:false}));
+        }catch(e){}""")
+        await ctx.route("**/*", mock_routes([], "", "private"))
+        pg = await ctx.new_page()
+        await pg.goto(BASE + "/index.html", wait_until="domcontentloaded")
+        await pg.wait_for_timeout(3000)
+        chk("6a) server ke kehne par login-gate aayi", await pg.locator("#authGate").count() == 1)
+        chk("6b) GitHub bhi button hai", await pg.locator("#authGoGh").count() == 1)
         await ctx.close()
 
         await b.close()
