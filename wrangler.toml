@@ -1,0 +1,18 @@
+# =============================================================
+# TRACTOR WALA — Cloudflare Worker (static assets)
+# ------------------------------------------------------------
+# ऐप पहले से ही बना हुआ है (रूट index.html) — इसलिए build command
+# खाली है और साइट सीधे assets से serve होती है।
+#
+# Cloudflare → Workers & Pages → tractor-wala → Settings → Build:
+#     Build command   : (खाली)
+#     Deploy command  : npx wrangler deploy
+#     Root directory  : /
+# =============================================================
+name = "tractor-wala"
+main = "worker.js"
+compatibility_date = "2024-11-06"
+
+[assets]
+directory = "./"
+binding = "ASSETS"
