@@ -20,6 +20,23 @@
     return (window.TW_CONFIG && window.TW_CONFIG.supabase) || {};
   };
   A.enabled = function () { return !!(window.TW_CONFIG && window.TW_CONFIG.requireLogin); };
+  A.isPrivate = false;   /* server se pata chala ki site private hai */
+
+  /* सर्वर से पूछो — site public है या private (RLS anon बंद है या नहीं) */
+  A.mode = async function () {
+    const c = conf();
+    const forced = A.enabled() ? 'private' : null;
+    try {
+      const r = await fetch(c.url.replace(/\/$/, '') + '/rest/v1/rpc/tw_site_mode', {
+        headers: { apikey: c.key || '' }
+      });
+      if (r.ok) {
+        const t = (await r.text() || '').replace(/"/g, '').trim();
+        if (t === 'private' || t === 'public') return (forced === 'private') ? 'private' : t;
+      }
+    } catch (e) {}
+    return forced === 'private' ? 'private' : 'public';
+  };
 
   /* ---------------- छोटे helper ---------------- */
   function b64url(buf) {
@@ -105,7 +122,7 @@
   };
 
   /* ---------------- Gmail (Google OAuth) ---------------- */
-  A.startOAuth = async function () {
+  A.startOAuth = async function (provider) {
     const c = conf();
     if (!c.url) return false;
     const verifier = randStr(48);
@@ -114,7 +131,7 @@
     try { challenge = await sha256b64(verifier); } catch (e) { return false; }
     const redirect = location.origin + location.pathname;
     const q = new URLSearchParams({
-      provider: 'google',
+      provider: provider || 'google',
       redirect_to: redirect,
       code_challenge: challenge,
       code_challenge_method: 's256',
@@ -236,7 +253,8 @@
       '<p class="auth-sub">हिसाब देखने के लिए अपने <b>Gmail</b> से लॉगिन करें।<br>' +
       'सिर्फ़ परिवार के बुलाए हुए लोग ही यह हिसाब देख सकते हैं।</p>' +
       '<input class="auth-in" id="authCode" type="password" inputmode="numeric" placeholder="पहुँच कोड (अगर माँगा हो)" autocomplete="off">' +
-      '<button class="auth-btn" id="authGo">Gmail से लॉगिन करें</button>' +
+      '<button class="auth-btn" id="authGo">Gmail (Google) से लॉगिन करें</button>' +
+      '<button class="auth-btn auth-alt" id="authGoGh">GitHub से लॉगिन करें</button>' +
       '<div class="auth-msg ' + (kind || 'err') + '" id="authMsg">' + esc(msg || '') + '</div>' +
       '</div></div>';
   }
@@ -251,20 +269,25 @@
     const go = document.getElementById('authGo');
     const msgEl = document.getElementById('authMsg');
     if (codeIn) codeIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') go.click(); });
-    if (go) go.addEventListener('click', async function () {
+    const goGh = document.getElementById('authGoGh');
+    const login = async function (provider, btn) {
       const typed = (codeIn && codeIn.value ? codeIn.value : '').trim();
       try { sessionStorage.setItem(LS_CODE, typed); } catch (e) {}
-      msgEl.textContent = 'Google खुल रहा है…';
+      msgEl.textContent = (provider === 'github' ? 'GitHub' : 'Google') + ' खुल रहा है…';
       msgEl.className = 'auth-msg ok';
-      go.disabled = true;
-      await A.startOAuth();
-    });
+      if (btn) btn.disabled = true;
+      await A.startOAuth(provider);
+    };
+    if (go) go.addEventListener('click', function () { login('google', go); });
+    if (goGh) goGh.addEventListener('click', function () { login('github', goGh); });
   }
   A.mountGate = mountGate;
 
   /* ---------------- दरवाज़ा (gate) ---------------- */
   A.gate = async function () {
-    if (!A.enabled()) return true;
+    const mode = await A.mode();
+    A.isPrivate = (mode === 'private');
+    if (!A.isPrivate) return true;
     await A.handleCallback();
     const s = read();
     if (s && s.access_token) {
