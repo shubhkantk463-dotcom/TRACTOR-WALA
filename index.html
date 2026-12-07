@@ -987,9 +987,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-msg{font-size:12.5px;margin-top:11px;min-height:17px}
 .auth-msg.err{color:#b23a2e}
 .auth-msg.ok{color:var(--green)}
+.auth-btn.auth-alt{background:#24292f;border-color:#24292f;margin-top:8px}
 
 </style>
-<meta name="build" content="2026-12-07 03:19">
+<meta name="build" content="2026-12-07 03:54">
 </head>
 <body>
 
@@ -2323,6 +2324,23 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return (window.TW_CONFIG && window.TW_CONFIG.supabase) || {};
   };
   A.enabled = function () { return !!(window.TW_CONFIG && window.TW_CONFIG.requireLogin); };
+  A.isPrivate = false;   /* server se pata chala ki site private hai */
+
+  /* सर्वर से पूछो — site public है या private (RLS anon बंद है या नहीं) */
+  A.mode = async function () {
+    const c = conf();
+    const forced = A.enabled() ? 'private' : null;
+    try {
+      const r = await fetch(c.url.replace(/\/$/, '') + '/rest/v1/rpc/tw_site_mode', {
+        headers: { apikey: c.key || '' }
+      });
+      if (r.ok) {
+        const t = (await r.text() || '').replace(/"/g, '').trim();
+        if (t === 'private' || t === 'public') return (forced === 'private') ? 'private' : t;
+      }
+    } catch (e) {}
+    return forced === 'private' ? 'private' : 'public';
+  };
 
   /* ---------------- छोटे helper ---------------- */
   function b64url(buf) {
@@ -2408,7 +2426,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   };
 
   /* ---------------- Gmail (Google OAuth) ---------------- */
-  A.startOAuth = async function () {
+  A.startOAuth = async function (provider) {
     const c = conf();
     if (!c.url) return false;
     const verifier = randStr(48);
@@ -2417,7 +2435,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     try { challenge = await sha256b64(verifier); } catch (e) { return false; }
     const redirect = location.origin + location.pathname;
     const q = new URLSearchParams({
-      provider: 'google',
+      provider: provider || 'google',
       redirect_to: redirect,
       code_challenge: challenge,
       code_challenge_method: 's256',
@@ -2539,7 +2557,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       '<p class="auth-sub">हिसाब देखने के लिए अपने <b>Gmail</b> से लॉगिन करें।<br>' +
       'सिर्फ़ परिवार के बुलाए हुए लोग ही यह हिसाब देख सकते हैं।</p>' +
       '<input class="auth-in" id="authCode" type="password" inputmode="numeric" placeholder="पहुँच कोड (अगर माँगा हो)" autocomplete="off">' +
-      '<button class="auth-btn" id="authGo">Gmail से लॉगिन करें</button>' +
+      '<button class="auth-btn" id="authGo">Gmail (Google) से लॉगिन करें</button>' +
+      '<button class="auth-btn auth-alt" id="authGoGh">GitHub से लॉगिन करें</button>' +
       '<div class="auth-msg ' + (kind || 'err') + '" id="authMsg">' + esc(msg || '') + '</div>' +
       '</div></div>';
   }
@@ -2554,20 +2573,25 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const go = document.getElementById('authGo');
     const msgEl = document.getElementById('authMsg');
     if (codeIn) codeIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') go.click(); });
-    if (go) go.addEventListener('click', async function () {
+    const goGh = document.getElementById('authGoGh');
+    const login = async function (provider, btn) {
       const typed = (codeIn && codeIn.value ? codeIn.value : '').trim();
       try { sessionStorage.setItem(LS_CODE, typed); } catch (e) {}
-      msgEl.textContent = 'Google खुल रहा है…';
+      msgEl.textContent = (provider === 'github' ? 'GitHub' : 'Google') + ' खुल रहा है…';
       msgEl.className = 'auth-msg ok';
-      go.disabled = true;
-      await A.startOAuth();
-    });
+      if (btn) btn.disabled = true;
+      await A.startOAuth(provider);
+    };
+    if (go) go.addEventListener('click', function () { login('google', go); });
+    if (goGh) goGh.addEventListener('click', function () { login('github', goGh); });
   }
   A.mountGate = mountGate;
 
   /* ---------------- दरवाज़ा (gate) ---------------- */
   A.gate = async function () {
-    if (!A.enabled()) return true;
+    const mode = await A.mode();
+    A.isPrivate = (mode === 'private');
+    if (!A.isPrivate) return true;
     await A.handleCallback();
     const s = read();
     if (s && s.access_token) {
@@ -7326,7 +7350,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     html += tabBar(state.tab);
     if (state.tab === 'log') html += logPane();
     else html += baseSettings.render(true);
-    if (TW.auth && TW.auth.enabled && TW.auth.enabled()) html += familyCardHtml();
+    if (TW.auth && ((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) html += familyCardHtml();
     html += '</div>';
     return html;
   }
@@ -7487,7 +7511,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
       /* ---- परिवार: लोग जोड़ें / बाहर करें ---- */
       (async function family() {
-        if (!TW.auth || !TW.auth.enabled || !TW.auth.enabled()) return;
+        if (!TW.auth || !((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) return;
         const me = $('famMe');
         if (me) me.textContent = (TW.auth.email && TW.auth.email()) || '—';
         const list = $('famList');
