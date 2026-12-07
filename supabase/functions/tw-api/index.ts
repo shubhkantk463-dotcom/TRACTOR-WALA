@@ -51,15 +51,41 @@ async function sha256hex(text: string): Promise<string> {
 
 /* PIN की जाँच — सेटिंग्स में न हो तो डेव-मोड (खुला)
    अगर PIN सेट है और कॉलर ने PIN नहीं भेजा → मना (खुला नहीं) */
+/* PIN guess karna band — 5 galti ke baad 10 min ke liye block.
+   (CORS '*' hai, isliye koi bhi website 4-ank ke PIN try kar sakta hai) */
+const PIN_FAILS = new Map<string, { n: number; until: number }>()
+
+function pinBlocked(ip: string): boolean {
+  const f = PIN_FAILS.get(ip)
+  if (!f) return false
+  if (Date.now() > f.until) { PIN_FAILS.delete(ip); return false }
+  return f.n >= 5
+}
+function pinFail(ip: string) {
+  const f = PIN_FAILS.get(ip) || { n: 0, until: 0 }
+  f.n += 1
+  if (f.n >= 5) f.until = Date.now() + 10 * 60 * 1000
+  PIN_FAILS.set(ip, f)
+}
+async function pinAllowed(client: any, pin: string, ip: string): Promise<boolean> {
+  if (pinBlocked(ip)) return false
+  const ok = await pinOk(client, pin)
+  if (!ok) { pinFail(ip); return false }
+  PIN_FAILS.delete(ip)
+  return true
+}
+
+let PRIVATE_MODE = false
+
 async function pinOk(client: any, pin: string): Promise<boolean> {
   const { data, error } = await client
     .from('tw_settings')
     .select('value')
     .eq('key', 'entry_pin')
     .limit(1)
-  if (error || !data || !data.length) return true      /* सेटिंग नहीं → खुला */
+  if (error || !data || !data.length) return !PRIVATE_MODE      /* सेटिंग नहीं → खुला */
   const v = data[0].value
-  if (!v || !v.hash) return true                      /* PIN सेट ही नहीं → खुला */
+  if (!v || !v.hash) return !PRIVATE_MODE                      /* PIN सेट ही नहीं → खुला */
   if (!pin) return false                              /* PIN सेट है, भेजा नहीं → मना */
   const h = await sha256hex(String(v.salt || '') + '|' + pin)
   return h === String(v.hash)
@@ -89,9 +115,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const env = Deno.env.toObject()
   const SUPABASE_URL = env.SUPABASE_URL || ''
   const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || env.SUPABASE_KEY || ''
+  if (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY) PRIVATE_MODE = true
   const auth = req.headers.get('Authorization') || ''
   const u = new URL(req.url)
   const action = u.searchParams.get('action') || 'ping'
+  const ip = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'unknown'
 
   let body: any = {}
   if (req.method === 'POST') {
@@ -127,7 +155,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       /* ---------------- किसान सूची ---------------- */
       case 'farmers': {
         /* PIN लगा हो तो पढ़ने पर भी माँगो (सिर्फ़ लिखने पर नहीं) */
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const { data, error } = await client
@@ -141,7 +169,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       /* ---------------- नया किसान ---------------- */
       case 'write-farmer': {
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const name = String(body.name || '').trim()
@@ -171,7 +199,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       /* ---------------- नई एंट्री (बिल/दर अपने आप) ---------------- */
       case 'write-entry': {
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 400)
         }
         const farmerId = String(body.farmer_id || '').trim()
@@ -256,7 +284,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       /* ---------------- भुगतान (FIFO बँटवारा सर्वर पर) ---------------- */
       case 'write-payment': {
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 400)
         }
         const farmerId = String(body.farmer_id || '').trim()
@@ -332,7 +360,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       /* ---------------- किसान का हिसाब ---------------- */
       case 'balance': {
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const { data, error } = await client
@@ -342,7 +370,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           .limit(1)
         if (error) return json({ ok: false, error: error.message }, 400)
         const { data: fifo } = await client
-          .from('tw_entry_fifo')
+          .from('v_entry_fifo')
           .select('*')
           .eq('farmer_id', String(body.farmer_id || ''))
           .order('entry_date', { ascending: true })
@@ -352,16 +380,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       /* ---------------- डैशबोर्ड के आँकड़े ---------------- */
       case 'summary': {
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const { data: bal } = await client.from('v_farmer_balance').select('*').limit(500)
         const { data: tally } = await client
-          .from('tw_evening_tally')
+          .from('v_evening_tally')
           .select('*')
           .order('day', { ascending: false })
           .limit(30)
-        const { data: pnl } = await client.from('tw_season_pnl').select('*').limit(20)
+        const { data: pnl } = await client.from('v_season_pnl').select('*').limit(20)
         const rows = bal || []
         const sum = (k: string) => rows.reduce((a: number, r: any) => a + num(r[k]), 0)
         return json({
@@ -378,7 +406,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       /* ---------------- पुराना डेटा (tw_rows) → नई टेबल ---------------- */
       case 'import-legacy': {
-        if (!(await pinOk(client, String(body.pin || '')))) {
+        if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const { data: rows, error } = await client.from('tw_rows').select('*').limit(5000)
