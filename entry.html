@@ -281,7 +281,9 @@ async function pinInfo(){
   try{
     var r = await fetch(CFG.url+'/rest/v1/tw_settings?select=value&key=eq.entry_pin&limit=1',
       { headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } });
-    if(!r.ok) return { on:false, len:0 };
+    /* नीचे आ गए तो PIN लगा ही है (private mode में RLS 401 करता है) —
+       fail-open नहीं: कम से कम PIN ज़रूर माँगो, सर्वर फिर check करेगा */
+    if(!r.ok) return { on:true, len:0 };
     var j = await r.json();
     var v = (j && j.length) ? (j[0].value||null) : null;
     if(!v || !v.hash) return { on:false, len:0 };
