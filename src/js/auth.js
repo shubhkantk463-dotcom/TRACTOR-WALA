@@ -17,7 +17,9 @@
   const LS_CODE = 'tw_family_code';
 
   const conf = function () {
-    return (window.TW_CONFIG && window.TW_CONFIG.supabase) || {};
+    const c = (window.TW_CONFIG && window.TW_CONFIG.supabase) || {};
+    /* config.js mein key "anonKey" hoti hai — "key" bhi maan lo (sync.js jaisa) */
+    return { url: c.url || '', key: c.anonKey || c.key || '' };
   };
   A.enabled = function () { return !!(window.TW_CONFIG && window.TW_CONFIG.requireLogin); };
   A.isPrivate = false;   /* server se pata chala ki site private hai */
@@ -253,7 +255,27 @@
     return r.ok;
   };
 
-  /* ---------------- जाँच: सदस्य? कोड सही? ---------------- */
+  /* ---------------- जाँच: सदस्य? कोड सही? ----------------
+     fail-closed: पक्का नहीं हो सकता तो अंदर मत जाने दो। */
+  A.fetchUser = async function () {
+    const c = conf();
+    const tok = await A.token();
+    if (!tok || !c.url) return null;
+    try {
+      const r = await fetch(c.url.replace(/\/$/, '') + '/auth/v1/user', {
+        headers: { apikey: c.key || '', Authorization: 'Bearer ' + tok }
+      });
+      if (!r.ok) return null;
+      const u = await r.json();
+      if (u && u.id) {
+        const s = read();
+        if (s) { s.user = u; write(s); }
+        return u;
+      }
+      return null;
+    } catch (e) { return null; }
+  };
+
   A.verify = async function () {
     const code = await A.familyCode();
     let typed = '';
@@ -261,11 +283,11 @@
     if (code) {
       if (!typed || typed.toLowerCase() !== code.trim().toLowerCase()) return 'CODE_GALAT';
     }
-    const u = A.user();
-    if (u && u.id) {
-      const m = await A.member();
-      if (!m) return 'PARIVAR_ME_NHI';
-    }
+    let u = A.user();
+    if (!u || !u.id) u = await A.fetchUser();      /* token है पर user नहीं → server से पूछो */
+    if (!u || !u.id) return 'LOGIN_ZAROORI';       /* पक्का नहीं हुआ → बंद */
+    const m = await A.member();
+    if (!m) return 'PARIVAR_ME_NHI';
     return true;
   };
 
@@ -343,6 +365,7 @@
       clear();
       if (v === 'PARIVAR_ME_NHI') mountGate('आपका Gmail इस परिवार में नहीं जुड़ा — मालिक (संजय जी) से अनुमति माँगें।', 'err');
       else if (v === 'CODE_GALAT') mountGate('पहुँच कोड ग़लत है — मालिक से सही कोड लें।', 'err');
+      else if (v === 'LOGIN_ZAROORI') mountGate('लॉगिन पूरा नहीं हुआ — फिर से कोशिश करें।', 'err');
       else mountGate('लॉगिन फिर से करें।', 'err');
       return false;
     }
