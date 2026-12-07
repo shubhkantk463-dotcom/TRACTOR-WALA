@@ -960,3 +960,5 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-msg.err{color:#b23a2e}
 .auth-msg.ok{color:var(--green)}
 .auth-btn.auth-alt{background:#24292f;border-color:#24292f;margin-top:8px}
+.auth-or{text-align:center;font-size:12px;color:var(--ink-3);margin:10px 0 8px}
+.auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
