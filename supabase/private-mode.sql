@@ -51,9 +51,12 @@ begin
     'tw_payment_allocations','tw_sync_log'
   ] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists %I_read on public.%I', t, t);
-    execute format('drop policy if exists %I_write on public.%I', t, t);
-    execute format('drop policy if exists %I_update on public.%I', t, t);
+    /* SAARI purani policies hata do — kisi bhi naam se (schema.sql me
+       kuch 'tw_alloc_*' naam rakhe the, wo bhi) */
+    for pp in select policyname from pg_policies
+             where schemaname = 'public' and tablename = t loop
+      execute format('drop policy if exists %I on public.%I', pp.policyname, t);
+    end loop;
     execute format(
       'create policy %I_read on public.%I for select to authenticated using (public.tw_member(household_id))',
       t, t);
@@ -71,8 +74,10 @@ end $tw$;
 do $tw$
 begin
   alter table public.tw_members enable row level security;
-  drop policy if exists tw_members_read on public.tw_members;
-  drop policy if exists tw_members_write on public.tw_members;
+  for pp in select policyname from pg_policies
+           where schemaname = 'public' and tablename = 'tw_members' loop
+    execute format('drop policy if exists %I on public.tw_members', pp.policyname);
+  end loop;
   create policy tw_members_read on public.tw_members
     for select to authenticated using (public.tw_member(public.tw_home()));
   -- ❌ कोई insert/update policy नहीं — सिर्फ़ trigger (SECURITY DEFINER) जोड़ता है
@@ -84,7 +89,10 @@ end $tw$;
 do $tw$
 begin
   alter table public.tw_households enable row level security;
-  drop policy if exists tw_households_read on public.tw_households;
+  for pp in select policyname from pg_policies
+           where schemaname = 'public' and tablename = 'tw_households' loop
+    execute format('drop policy if exists %I on public.tw_households', pp.policyname);
+  end loop;
   create policy tw_households_read on public.tw_households
     for select to authenticated using (id = public.tw_home());
   revoke all on public.tw_households from anon;
@@ -148,8 +156,10 @@ create table if not exists public.tw_invites (
 do $tw$
 begin
   alter table public.tw_invites enable row level security;
-  drop policy if exists tw_invites_read on public.tw_invites;
-  drop policy if exists tw_invites_write on public.tw_invites;
+  for pp in select policyname from pg_policies
+           where schemaname = 'public' and tablename = 'tw_invites' loop
+    execute format('drop policy if exists %I on public.tw_invites', pp.policyname);
+  end loop;
   create policy tw_invites_read on public.tw_invites for select to authenticated
     using (public.tw_member(public.tw_home()));
   create policy tw_invites_write on public.tw_invites for insert to authenticated
