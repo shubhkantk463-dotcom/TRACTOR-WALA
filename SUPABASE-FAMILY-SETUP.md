@@ -78,6 +78,30 @@ private mode में पापा का पन्ना बिना लॉ�
 
 ---
 
+## 📮 सबसे आसान लॉगिन — Gmail magic-link (बिना Google Cloud Console!)
+
+ऐप में अब **तीन** तरीके हैं:
+
+| बटन | क्या चाहिए |
+|---|---|
+| **Gmail (Google) से लॉगिन** | Supabase → Google provider ON + Google Cloud का Client ID/Secret |
+| **GitHub से लॉगिन** | Supabase → GitHub provider ON + GitHub OAuth app |
+| **मेरे Gmail को लॉगिन लिंक भेजें** | **कुछ नहीं** — सिर्फ़ email provider ON (पहले से है ✅) |
+
+**Magic-link कैसे चलता है:** लॉगिन स्क्रीन पर अपना Gmail डालो → "लॉगिन लिंक भेजें" →
+Supabase आपके इनबॉक्स में लिंक भेजेगा → क्लिक करते ही लॉगिन ✅ (कोई पासवर्ड नहीं)।
+
+⚠️ ज़रूरी: Supabase → **Authentication → URL Configuration** में
+अपनी ऐप की URL ज़रूर डालें (नहीं तो लिंक खुलेगा ही नहीं):
+
+- **Site URL**: आपकी ऐप की URL (जैसे https://tractor-wala.pages.dev/)
+- **Redirect URLs**: वही + http://localhost:8899/
+
+(Free plan पर email की limit thodi hoti hai — 10-15 logins ke liye kaafi hai;
+zyada chahiye to Supabase → Authentication → SMTP me apna email sender laga sakte ho.)
+
+---
+
 ## 5️⃣ config.js में तीन बदलाव
 
 ```js
