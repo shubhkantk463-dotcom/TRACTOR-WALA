@@ -14,6 +14,17 @@
      • ऐप config.js में कुछ बदलने की ज़रूरत नहीं — ऐप खुद पूछ लेता है
    ============================================================= */
 
+/* ── 0) घर की पंक्ति पक्की करो (idempotent) ────────────────────────────
+   tw_home() जो ID लौटाता है, उसी ID वाली पंक्ति tw_households में होनी
+   चाहिए — नहीं तो RLS का "id = tw_home()" कभी मेल नहीं खाता। */
+do $tw$
+begin
+  insert into public.tw_households (id, name)
+  values (public.tw_home(), 'TRACTOR WALA')
+  on conflict (id) do nothing;
+  raise notice 'OK: household %', public.tw_home();
+end $tw$;
+
 /* ── 1) सिर्फ़ परिवार का सदस्य = घर का हिसाब देख सकता है ───────────── */
 create or replace function public.tw_member(h uuid) returns boolean
 language sql stable security definer set search_path = public as $tw$
