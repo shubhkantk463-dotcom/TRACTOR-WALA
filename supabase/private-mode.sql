@@ -43,6 +43,7 @@ grant execute on function public.tw_site_mode() to anon, authenticated;
 /* ── 3) RLS — हिसाब की हर टेबल: सिर्फ़ logged-in member ────────────── */
 do $tw$
 declare t text;
+        pp record;
 begin
   foreach t in array array[
     'tw_farmers','tw_seasons','tw_rates','tw_entries','tw_payments',
@@ -72,6 +73,7 @@ end $tw$;
 
 /* ── 4) सदस्य टेबल — कोई खुद को member नहीं बना सकता ──────────────── */
 do $tw$
+declare pp record;
 begin
   alter table public.tw_members enable row level security;
   for pp in select policyname from pg_policies
@@ -87,6 +89,7 @@ end $tw$;
 
 /* ── 5) घर की टेबल — पढ़ना भी सिर्फ़ member को ─────────────────────── */
 do $tw$
+declare pp record;
 begin
   alter table public.tw_households enable row level security;
   for pp in select policyname from pg_policies
@@ -106,16 +109,30 @@ do $tw$
 declare v text;
 begin
   foreach v in array array['v_entry_fifo','v_farmer_balance','v_season_pnl','v_evening_tally'] loop
-    execute format('alter view public.%I set (security_invoker = true)', v);
-    execute format('revoke all on public.%I from anon', v);
-    execute format('grant select on public.%I to authenticated', v);
+    if exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+               where n.nspname = 'public' and c.relname = v and c.relkind = 'v') then
+      execute format('alter view public.%I set (security_invoker = true)', v);
+      execute format('revoke all on public.%I from anon', v);
+      execute format('grant select on public.%I to authenticated', v);
+    else
+      raise notice 'skip: view % nahi mili', v;
+    end if;
   end loop;
   raise notice 'OK: views — security_invoker + anon revoke';
 end $tw$;
 
 /* ── 7) SECURITY DEFINER function — anon को execute नहीं ─────────── */
-revoke execute on function public.tw_recompute_ledger() from public;
-grant execute on function public.tw_recompute_ledger() to authenticated, service_role;
+do $tw$
+begin
+  if exists (select 1 from pg_proc pr join pg_namespace n on n.oid = pr.pronamespace
+             where n.nspname = 'public' and pr.proname = 'tw_recompute_ledger') then
+    execute 'revoke execute on function public.tw_recompute_ledger() from public, anon, authenticated';
+    execute 'revoke execute on function public.tw_recompute_ledger() from authenticated';
+  execute 'grant execute on function public.tw_recompute_ledger() to service_role';
+  else
+    raise notice 'skip: tw_recompute_ledger (schema-part2.sql nahi chala)';
+  end if;
+end $tw$;
 
 /* सदस्य-सूची: अब सिर्फ़ member को ही दिखेगी */
 create or replace function public.tw_members_list()
@@ -154,6 +171,7 @@ create table if not exists public.tw_invites (
   created_at timestamptz not null default now()
 );
 do $tw$
+declare pp record;
 begin
   alter table public.tw_invites enable row level security;
   for pp in select policyname from pg_policies
@@ -187,12 +205,131 @@ create trigger tw_join_invited_trg after insert on auth.users
   for each row execute function public.tw_join_invited();
 
 /* ── 10) पहुँच कोड — सही कॉलम + सही conflict target ───────────────── */
-insert into public.tw_settings (id, household_id, key, value)
-values ('family_code', public.tw_home(), 'family_code', '{"code":""}'::jsonb)
-on conflict (household_id, key) do update set value = excluded.value;
+do $tw$
+begin
+  if exists (select 1 from pg_constraint c join pg_class t on t.oid = c.conrelid
+             where t.relname = 'tw_settings' and c.contype = 'u'
+               and pg_get_constraintdef(c.oid) like '%household_id%key%') then
+    execute $q$insert into public.tw_settings (id, household_id, key, value)
+            values ('family_code', public.tw_home(), 'family_code', '{"code":""}'::jsonb)
+            on conflict (household_id, key) do update set value = excluded.value$q$;
+  else
+    execute $q$insert into public.tw_settings (id, household_id, key, value)
+            values ('family_code', public.tw_home(), 'family_code', '{"code":""}'::jsonb)
+            on conflict (id) do update set value = excluded.value$q$;
+  end if;
+  raise notice 'OK: family_code setting';
+end $tw$;
+
+/* ── 12) GRANT की क़िला — RLS के ऊपर एक परत और ───────────────────────
+   RLS अपने आप बहुत मज़बूत है, पर Postgres में अलग से "हक़" (GRANT) भी
+   होता है। schema.sql ने public मोड के लिए anon को INSERT/UPDATE का
+   हक़ दे दिया था। निजी मोड में वो हक़ हटा दो — ताकि कल कोई नई टेबल बन जाए
+   या किसी एक टेबल पर RLS चालू न रहे, तब भी बाहर वाला कुछ लिख न सके। ─── */
+do $tw$
+declare t text; v text;
+begin
+  foreach t in array array[
+    'tw_farmers','tw_seasons','tw_rates','tw_entries','tw_payments',
+    'tw_openings','tw_expenses','tw_drivers','tw_attendance',
+    'tw_salary_payments','tw_bookings','tw_settings','tw_rows',
+    'tw_payment_allocations','tw_sync_log','tw_members',
+    'tw_households','tw_invites'
+  ] loop
+    if exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+               where n.nspname = 'public' and c.relname = t and c.relkind = 'r') then
+      execute format('revoke insert, update, delete on public.%I from anon', t);
+    end if;
+  end loop;
+
+  /* आगे जो भी नई टेबल बनेगी — उसमें भी anon को लिखने का हक़ नहीं */
+  execute 'alter default privileges in schema public revoke insert, update, delete on tables from anon';
+
+  /* व्यू: Postgres व्यू को टेबल जैसा इस्तेमाल करने देता है (INSERT INTO view) —
+     इसलिए व्यू पर भी लिखने का हक़ हटा दो */
+  foreach v in array array['v_entry_fifo','v_farmer_balance','v_season_pnl','v_evening_tally'] loop
+    if exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+               where n.nspname = 'public' and c.relname = v and c.relkind = 'v') then
+      execute format('revoke insert, update, delete on public.%I from anon, authenticated', v);
+    end if;
+  end loop;
+  raise notice 'OK: grants — anon ko sirf padhna';
+end $tw$;
+
+/* ── 13) फ़ंक्शन — anon को सिर्फ़ "साइट निजी है या नहीं" पूछने का हक़ ──
+   बाकी सब फ़ंक्शन (हिसाब गिनना, सेहत की जाँच, हार्टबीट) anon के लिए बंद —
+   वरना कोई भी बाहर वाला गिनती देख सकता था या log में लिख सकता था। ───── */
+do $tw$
+declare p record;
+begin
+  for p in select pr.proname, pg_get_function_identity_arguments(pr.oid) as args
+           from pg_proc pr join pg_namespace n on n.oid = pr.pronamespace
+           where n.nspname = 'public' and pr.proname like 'tw\_%' loop
+    if p.proname <> 'tw_site_mode' then
+      execute format('revoke execute on function public.%I(%s) from public, anon', p.proname, p.args);
+    end if;
+  end loop;
+
+  /* जिनकी ज़रूरत है (पॉलिसी + ऐप) — उन्हें साफ़-साफ़ दो */
+  execute 'grant execute on function public.tw_site_mode() to anon, authenticated';
+  execute 'grant execute on function public.tw_member(uuid) to authenticated, service_role';
+  execute 'grant execute on function public.tw_members_list() to authenticated';
+  execute 'grant execute on function public.tw_invite_member(text) to authenticated';
+  execute 'grant execute on function public.tw_home() to authenticated, service_role';
+  execute 'grant execute on function public.tw_allowed(uuid) to authenticated, service_role';
+  execute 'grant execute on function public.tw_allocate_payment(text, text, numeric) to authenticated, service_role';
+  execute 'grant execute on function public.tw_recompute_ledger() to service_role';
+  raise notice 'OK: functions — anon se execute chheen liya';
+end $tw$;
+
+/* ── 14) सेहत की जाँच — अब सिर्फ़ परिवार को गिनती दिखे ────────────────
+   keepalive.sql ने tw_health() को SECURITY DEFINER बनाया था → anon भी
+   "कितने किसान, कितनी एंट्री" गिन सकता था। अब non-member को सादा जवाब। */
+do $tw$
+begin
+  if exists (select 1 from pg_proc pr join pg_namespace n on n.oid = pr.pronamespace
+             where n.nspname = 'public' and pr.proname = 'tw_health') then
+    execute $q$create or replace function public.tw_health() returns jsonb
+      language sql stable security definer set search_path = public as $fn$
+      select case when public.tw_member(public.tw_home()) then (
+        select jsonb_build_object(
+          'ok',             true,
+          'last_activity',  (select max(created_at) from public.tw_sync_log),
+          'idle_hours',     (select round(extract(epoch from (now() - max(created_at))) / 3600.0, 1) from public.tw_sync_log),
+          'idle_days',      (select round(extract(epoch from (now() - max(created_at))) / 86400.0, 2) from public.tw_sync_log),
+          'heartbeats_24h', (select count(*) from public.tw_sync_log where tbl = 'keepalive' and created_at > now() - interval '24 hours'),
+          'nightly_ok',     (select count(*) > 0 from public.tw_sync_log where tbl = 'recompute' and created_at > now() - interval '48 hours'),
+          'entries',        (select count(*) from public.tw_entries),
+          'farmers',        (select count(*) from public.tw_farmers),
+          'at',             now())
+      ) else jsonb_build_object('ok', true, 'private', true, 'at', now())
+      end
+    $fn$;
+    $q$;
+    execute 'grant execute on function public.tw_health() to authenticated, service_role';
+    raise notice 'OK: tw_health — sirf member ko ginti';
+  else
+    raise notice 'skip: tw_health (keepalive.sql nahi chala)';
+  end if;
+end $tw$;
 
 /* ── 11) पहला सदस्य (मालिक) — अपना Gmail यहाँ डालें ───────────────── */
 insert into public.tw_invites (email) values ('OWNER_EMAIL_YAHAN_DALEN')
 on conflict (email) do nothing;
 
-raise notice '✅ PRIVATE MODE ON — अब सिर्फ़ बुलाए हुए Gmail ही हिसाब देख सकते हैं।';
+/* ── 15) आख़िरी जाँच — ये आँकड़े ठीक दिखने चाहिए ────────────────────
+   anon_write = 0 (बाहर वाला कुछ लिख नहीं सकता)
+   anon_rules = 0 (anon के लिए कोई RLS नियम नहीं)
+   mode       = private
+   ─────────────────────────────────────────────────────────────────── */
+select
+  (select count(*) from information_schema.role_table_grants
+    where table_schema = 'public' and grantee = 'anon'
+      and privilege_type in ('INSERT','UPDATE','DELETE')) as anon_write,
+  (select count(*) from pg_policies
+    where schemaname = 'public' and 'anon' = any(roles))           as anon_rules,
+  (select public.tw_site_mode())                                    as mode;
+
+do $tw$ begin
+  raise notice '✅ PRIVATE MODE ON — अब सिर्फ़ बुलाए हुए Gmail ही हिसाब देख सकते हैं।';
+end $tw$;
