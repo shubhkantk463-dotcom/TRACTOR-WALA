@@ -955,7 +955,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
 
 </style>
-<meta name="build" content="2026-12-07 04:13">
+<meta name="build" content="2026-12-08 04:47">
 </head>
 <body>
 
@@ -4464,9 +4464,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
      और किसी भी होस्ट (Vercel/Netlify/GitHub Pages) पर बिना build के चलती है। */
   const SB_TOKEN_KEY = 'tw_sb_session_v1';
   function sbCfg() { return cfg().supabase || {}; }
+  /* परिवार लॉगिन वाला अपना JWT (नहीं तो publishable key) */
+  function sbUserToken() {
+    return (TW.auth && TW.auth.tokenSync) ? (TW.auth.tokenSync() || '') : '';
+  }
   function sbHeaders(c, extra) {
     /* परिवार लॉगिन (private mode) हो तो आपके अपने JWT से जाए — RLS तभी पहचान लेता है */
-    const tok = (TW.auth && TW.auth.tokenSync) ? TW.auth.tokenSync() : null;
+    const tok = sbUserToken();
     const h = Object.assign({
       apikey: c.key || '',
       Authorization: 'Bearer ' + (tok || c.key || ''),
@@ -4526,6 +4530,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
        अगर कहीं 401/403 मिले तो तब anonymous session बनाकर दोबारा कोशिश होगी
        (सिर्फ़ तब, जब project में RLS के लिए लॉगिन ज़रूरी हो) */
     const h = sbHeaders(c);
+    /* ⚠️ निजी मोड: परिवार लॉगिन है तो उसका JWT ही रहना चाहिए। पहले यहाँ
+       पुराना anonymous session टोकन उस JWT को ओवरराइट कर देता था — RLS
+       फिर "गैर-सदस्य" समझकर खाली हिसाब दिखाता था (ऐप खाली दिखता)। */
+    if (sbUserToken()) return h;
     const tok = await sbTokenOnly(c);
     if (tok) h.Authorization = 'Bearer ' + tok;
     return h;
@@ -4540,8 +4548,15 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   /* 401/403 आने पर एक बार anonymous session बनाकर कोशिश करो */
   async function sbAuthHeadersRetry(c) {
-    const tok = await sbSession(c);
     const h = sbHeaders(c);
+    /* परिवार लॉगिन है → टोकन expire हुआ हो तो refresh करके दोबारा भेजो,
+       anonymous session कभी नहीं (वह RLS में member को बाहर वाला समझेगा) */
+    if (TW.auth && TW.auth.user && TW.auth.user()) {
+      const fresh = (TW.auth.token) ? await TW.auth.token() : null;
+      if (fresh) h.Authorization = 'Bearer ' + fresh;
+      return h;
+    }
+    const tok = await sbSession(c);
     if (tok) h.Authorization = 'Bearer ' + tok;
     return h;
   }
