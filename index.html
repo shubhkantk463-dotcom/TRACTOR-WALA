@@ -955,7 +955,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
 
 </style>
-<meta name="build" content="2026-12-08 04:47">
+<meta name="build" content="2026-12-09 10:35">
 </head>
 <body>
 
@@ -1235,7 +1235,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     let h = parseInt(p[0], 10); if (isNaN(h)) return String(t);
     const m = p[1] || '00';
     const ap = h < 12 ? 'सुबह' : (h < 16 ? 'दोपहर' : 'रात');
-    const h12 = h % 12; if (!h12) h12 = 12;
+    let h12 = h % 12; if (!h12) h12 = 12;
     return ap + ' ' + h12 + ':' + m + ' बजे';
   };
   TW.relDate = (iso) => {
