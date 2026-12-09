@@ -104,7 +104,7 @@
     let h = parseInt(p[0], 10); if (isNaN(h)) return String(t);
     const m = p[1] || '00';
     const ap = h < 12 ? 'सुबह' : (h < 16 ? 'दोपहर' : 'रात');
-    const h12 = h % 12; if (!h12) h12 = 12;
+    let h12 = h % 12; if (!h12) h12 = 12;
     return ap + ' ' + h12 + ':' + m + ' बजे';
   };
   TW.relDate = (iso) => {
