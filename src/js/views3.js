@@ -12,6 +12,32 @@
   const baseSettings = V.settings;          // views2.js वाला ऐप-सेटिंग्स (रेट/सीजन/डेटा)
   const state = { tab: 'app' };
 
+  /* Google का असली निशान (4 रंग) — बटन में */
+  const G_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" style="vertical-align:-3px" aria-hidden="true">' +
+    '<path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.19-2.06H12v3.9h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.37z"/>' +
+    '<path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.61-2.42l-3.24-2.51c-.9.6-2.05.96-3.37.96-2.6 0-4.8-1.75-5.59-4.11H3.06v2.59A10 10 0 0 0 12 22z"/>' +
+    '<path fill="#FBBC05" d="M6.41 13.92A6 6 0 0 1 6.1 12c0-.67.12-1.32.31-1.92V7.49H3.06A10 10 0 0 0 2 12c0 1.61.39 3.14 1.06 4.51l3.35-2.59z"/>' +
+    '<path fill="#EA4335" d="M12 5.95c1.47 0 2.79.5 3.83 1.5l2.86-2.86C16.96 2.98 14.7 2 12 2a10 10 0 0 0-8.94 5.49l3.35 2.59C7.2 7.68 9.4 5.95 12 5.95z"/></svg>';
+
+  /* Google लॉगिन वाला बटन — हर जगह एक जैसा चले */
+  function bindGoogleBtn(btn) {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      const old = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = 'Google से जुड़ रहे…';
+      try {
+        await S.fbGoogleSignIn();
+        U.toast('Google से जुड़ गया ✅', 'ok');
+        TW.app.refresh();
+      } catch (e) {
+        U.toast(e.message || 'Google लॉगिन नहीं हो पाया', 'err');
+        btn.disabled = false;
+        btn.innerHTML = old;
+      }
+    });
+  }
+
   /* असली शीट के 19 टैब (वेबसाइट_कनेक्ट के हिसाब से) */
   const SHEET_TABS = [
     ['पढ़ें_पहले', 'शीट कैसे चलती है — रंग, नियम, नक्शा'],
@@ -168,6 +194,48 @@
       '<div id="famList" class="stack mt" style="gap:6px"></div></div>';
   }
 
+  /* Firebase कार्ड — सेटिंग्स में (अब तक यह UI था ही नहीं, सिर्फ़ मृत हैंडलर) */
+  function firebaseCardHtml() {
+    const c = (S.cfg() || {}).firebase || {};
+    const st = S.state.firebase || {};
+    const user = S.fbAuthUser ? S.fbAuthUser() : '';
+    const prov = S.fbAuthProvider ? S.fbAuthProvider() : '';
+    let h = '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('lock') + 'Firebase — दूसरी एन्क्रिप्टेड कॉपी</div>' +
+      '<div class="card-sub">Google से जोड़ें — दूसरे फ़ोन पर भी वही हिसाब</div></div>';
+    h += '<div class="kv"><span>हाल</span><b>' + (user ? (prov === 'google' ? '✓ Google — ' : '✓ ') + TW.esc(user) : (st.state === 'ok' ? '✓ जुड़ा हुआ (अपने आप)' : 'बंद')) + '</b></div>';
+    h += '<div class="row mt" style="gap:9px;flex-wrap:wrap;align-items:center">' +
+      '<button class="btn btn-primary" id="fbGoogleSet">' + G_ICON + 'Google से जोड़ें</button>' +
+      (user ? '<button class="btn" id="fbSignOut">' + (prov === 'google' ? 'Google हटाएँ' : 'साइन-आउट') + '</button>' : '') +
+      '</div>';
+    h += '<div class="divider"></div>';
+    h += '<div class="grid g-2">' +
+      '<div class="field"><label>Project ID</label><input class="input" id="fbProject" value="' + TW.esc(c.projectId || '') + '"></div>' +
+      '<div class="field"><label>API Key</label><input class="input" id="fbKey" value="' + TW.esc(c.apiKey || '') + '"></div>' +
+      '</div>';
+    h += '<div class="field mt"><label>Database URL</label><input class="input" id="fbUrl" value="' + TW.esc(c.dbUrl || '') + '"></div>';
+    h += '<div class="field mt"><label>अपना ईमेल (ऐप का अकाउंट)</label><input class="input" id="fbMail" type="email" value="' + TW.esc(c.email || '') + '"></div>';
+    h += '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
+      '<button class="btn" id="fbConnect">सेटिंग लगाएँ</button>' +
+      '<button class="btn" id="fbTest">टेस्ट करें</button>' +
+      '<button class="btn" id="fbPush">अभी भेजें</button>' +
+      '<button class="btn" id="fbPull">अभी लाओ</button>' +
+      '</div>';
+    h += '<div class="divider"></div>';
+    h += '<div class="grid g-2">' +
+      '<div class="field"><label>ईमेल से साइन-इन</label><input class="input" id="fbEmail" type="email" placeholder="aap@example.com"></div>' +
+      '<div class="field"><label>पासवर्ड</label><input class="input" id="fbPass" type="password" placeholder="••••••••"></div>' +
+      '</div>';
+    h += '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
+      '<button class="btn" id="fbSignIn">साइन-इन</button>' +
+      '<button class="btn" id="fbSignUp">खाता बनाएँ</button>' +
+      '<button class="btn btn-ghost" id="copyFb">सेटअप नोट कॉपी</button>' +
+      '<a class="btn btn-ghost" id="fbOpen" href="#" target="_blank" rel="noopener">Firebase Console</a>' +
+      '</div>';
+    h += '<div class="note-box" style="font-size:11.5px;margin-top:10px">Google लॉगिन के लिए Firebase Console → Authentication → Settings → Authorized domains में <b>' + TW.esc(location.host) + '</b> ज़रूर होना चाहिए — नहीं तो "unauthorized-domain" आएगा।</div>';
+    h += '</div>';
+    return h;
+  }
+
   /* ---------------- यूनिफ़ाइड सेटिंग्स व्यू ---------------- */
   function settingsView(tab) {
     state.tab = tab || state.tab || 'app';
@@ -176,7 +244,10 @@
       '<button class="btn btn-primary" id="setSyncNow">' + U.svg('refresh') + 'अभी सिंक करें</button>');
     html += tabBar(state.tab);
     if (state.tab === 'log') html += logPane();
-    else html += baseSettings.render(true);
+    else {
+      html += baseSettings.render(true);
+      html += firebaseCardHtml();
+    }
     if (TW.auth && ((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) html += familyCardHtml();
     html += '</div>';
     return html;
@@ -184,6 +255,7 @@
 
   V.settings = {
     render: function () { return settingsView(state.tab); },
+    resetTab: function () { state.tab = 'app'; },        /* गियर/नेव से खोलो तो मुख्य टैब दिखे */
     mount: function (root) {
       const $ = (id) => document.getElementById(id);
       root.querySelectorAll('[data-settab]').forEach((b) => b.addEventListener('click', () => {
@@ -261,6 +333,7 @@
       })();
 
       /* ---- Firebase ---- */
+      bindGoogleBtn($('fbGoogleSet'));
       const fbConnect = $('fbConnect');
       if (fbConnect) fbConnect.addEventListener('click', async () => {
         S.saveCfg({ firebase: { projectId: $('fbProject').value.trim(), apiKey: $('fbKey').value.trim(), dbUrl: $('fbUrl').value.trim(), email: (($('fbMail') || {}).value || '').trim(), on: true } });
@@ -454,11 +527,15 @@
         '<input class="input" id="syncCodeIn" placeholder="सिंक कोड यहाँ चिपकाएँ (उदा. v1234….abcd…)" style="flex:1;min-width:180px">' +
         '<button class="btn btn-primary" id="syncApply">सिंक कोड लगाओ</button>' +
         '</div>' +
-        '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
-        (st.firebase.on && S.fbAuthUser && S.fbAuthUser()
-          ? '<span class="tag green">' + TW.esc(S.fbAuthUser()) + '</span><button class="btn btn-sm" id="fbOutBtn">साइन-आउट</button>'
+        '<div class="row mt" style="gap:9px;flex-wrap:wrap;align-items:center">' +
+        (S.fbAuthUser && S.fbAuthUser()
+          ? '<span class="tag green">' + (S.fbAuthProvider && S.fbAuthProvider() === 'google' ? '✓ Google: ' : '') + TW.esc(S.fbAuthUser()) + '</span><button class="btn btn-sm" id="fbOutBtn">' + (S.fbAuthProvider && S.fbAuthProvider() === 'google' ? 'हटाएँ' : 'साइन-आउट') + '</button>'
           : '<button class="btn btn-sm" id="fbLoginBtn">' + U.svg('lock') + 'Firebase लॉगिन (वैकल्पिक दूसरी कॉपी)</button>') +
-        '</div></div>';
+        '<button class="btn btn-sm" id="fbGoogleBtn">' + G_ICON + 'Google से जोड़ें</button>' +
+        '</div>' +
+        (S.fbAuthUser && S.fbAuthUser() && (!S.fbAuthProvider || S.fbAuthProvider() !== 'google')
+          ? '<div class="note-box" style="font-size:11.5px;margin-top:8px">Firebase अभी अपने-आप बने खाते से जुड़ा है — सेव जारी है। अपने Gmail से जोड़ना हो तो "Google से जोड़ें" दबाएँ।</div>' : '') +
+        '</div>';
 
       html += '</div>';
       return html;
@@ -640,6 +717,9 @@
         catch (e) { U.toast('कॉपी नहीं हुआ', 'err'); }
       });
 
+      /* Google से जोड़ें (बैकअप स्क्रीन) */
+      bindGoogleBtn($('fbGoogleBtn'));
+
       /* Firebase लॉगिन (बैकअप स्क्रीन में ही — कोई settings पेज नहीं) */
       const fbLogin = $('fbLoginBtn');
       if (fbLogin) fbLogin.addEventListener('click', () => {
@@ -650,6 +730,7 @@
             '<div class="field mt"><label>ईमेल</label><input class="input" type="email" id="fbLgMail" placeholder="aap@example.com"></div>' +
             '<div class="field mt"><label>पासवर्ड</label><input class="input" type="password" id="fbLgPass" placeholder="••••••••"></div>',
           footer: '<button class="btn btn-ghost" data-close>रहने दें</button>' +
+            '<button class="btn" id="fbLgGoogle">' + G_ICON + 'Google</button>' +
             '<button class="btn" id="fbLgUp">खाता बनाएँ</button>' +
             '<button class="btn btn-primary" id="fbLgIn">साइन-इन</button>'
         });
@@ -657,6 +738,12 @@
         const pass = () => (m.root.querySelector('#fbLgPass') || {}).value || '';
         const up = m.root.querySelector('#fbLgUp');
         const inb = m.root.querySelector('#fbLgIn');
+        const gb = m.root.querySelector('#fbLgGoogle');
+        if (gb) gb.addEventListener('click', async () => {
+          gb.disabled = true;
+          try { await S.fbGoogleSignIn(); U.toast('Google से जुड़ गया ✅', 'ok'); m.close(); TW.app.refresh(); }
+          catch (e) { U.toast(e.message || 'Google लॉगिन नहीं हो पाया', 'err'); gb.disabled = false; }
+        });
         if (up) up.addEventListener('click', async () => {
           try { await S.fbSignUp(email().trim(), pass()); U.toast('खाता बन गया ✅', 'ok'); m.close(); TW.app.refresh(); }
           catch (e) { U.toast(e.message, 'err'); }
