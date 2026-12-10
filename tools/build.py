@@ -37,6 +37,49 @@ def strip_css(css):
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
 
+def strip_js_comments(js):
+    """पूरी-पंक्ति के कॉमेंट हटा दो — बिल्ट की फ़ाइल ~35 KB हल्की हो जाती है।
+    src/ में कॉमेंट बाक़ी रहते हैं (पढ़ने के लिए), सिर्फ़ बिल्ड में हटते हैं।
+    छँटा हुआ JS node से जाँचा जाता है — टूटा तो मूल (कॉमेंट वाला) रख दिया जाता है।"""
+    out, in_block = [], False
+    for line in js.split("\n"):
+        t = line.strip()
+        if in_block:
+            if "*/" in line:
+                in_block = False
+                rest = line.split("*/", 1)[1].strip()
+                if rest:
+                    out.append(rest)
+            continue
+        if t.startswith("/*"):
+            if "*/" not in t[2:]:
+                in_block = True
+            continue
+        if t.startswith("//"):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def js_ok(js):
+    """node --check — node नहीं है तो None (पता नहीं), टूटा तो False"""
+    import subprocess, tempfile
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+            f.write(js)
+            path = f.name
+        r = subprocess.run(["node", "--check", path], capture_output=True, text=True, timeout=60)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        if r.returncode != 0:
+            print("   ⚠️  node --check: %s" % (r.stderr.strip().splitlines()[:1]))
+        return r.returncode == 0
+    except Exception:
+        return None
+
+
 def read(rel):
     base = SRC if rel in FROM_SRC or rel.startswith("js/") else ROOT
     with open(os.path.join(base, rel), encoding="utf-8") as f:
@@ -106,7 +149,14 @@ def main():
 
     # JS अंदर
     html = re.sub(r'<script src="js/[a-z0-9]+\.js"></script>', "", html)
-    scripts = ["/* ===== %s ===== */\n%s" % (f, read(f)) for f in SCRIPTS]
+    scripts = []
+    for f in SCRIPTS:
+        src = read(f)
+        small = strip_js_comments(src)
+        if js_ok(small) is False:
+            print("   ⚠️  %s — कॉमेंट हटाने से JS टूटा, मूल रखा" % f)
+            small = src
+        scripts.append("/* ===== %s ===== */\n%s" % (f, small))
     html = html.replace("</body>", "<script>\n%s\n</script>\n</body>" % "\n".join(scripts))
 
     with open(OUT, "w", encoding="utf-8") as f:
