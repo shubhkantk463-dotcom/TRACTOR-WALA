@@ -27,6 +27,7 @@
       projectId: 'tractor-wala-96c86',
       apiKey: 'AIzaSyDAz3k1KmAACZB0jLzkx0Ay0hcj6bbORJw',   // ✅ वैलिड key (टेस्ट हो चुका है)
       dbUrl: 'https://tractor-wala-96c86-default-rtdb.firebaseio.com',
+      authDomain: 'tractor-wala-96c86.firebaseapp.com',   // Google लॉगिन के लिए (pop-up)
       email: ''            // Firebase Auth का खाता (ईमेल)
     },
     supabase: {
@@ -49,7 +50,7 @@
       out.supabase = { url: c.supabase.url, key: c.supabase.anonKey || c.supabase.key || '' };
     }
     if (c.firebase && c.firebase.projectId) {
-      out.firebase = { projectId: c.firebase.projectId, apiKey: c.firebase.apiKey || '', dbUrl: c.firebase.dbUrl || '' };
+      out.firebase = { projectId: c.firebase.projectId, apiKey: c.firebase.apiKey || '', dbUrl: c.firebase.dbUrl || '', authDomain: c.firebase.authDomain || '' };
     }
     return out;
   }
@@ -515,6 +516,126 @@
   S.fbSignUp = fbSignUp;
   S.fbAuthUser = fbAuthUser;
 
+  /* ---------------- FIREBASE AUTH (Google) ----------------
+     Google से लॉगिन के लिए Firebase की आधिकारिक लाइब्रेरी (compat CDN) चाहिए —
+     वह सिर्फ़ तब लोड होती है जब यूज़र "Google से जोड़ें" दबाएँ.
+     ऐप हल्का और ऑफ़लाइन-फ़र्स्ट बना रहता है. */
+  const FB_SDK_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  let fbSdkPromise = null;
+  function fbSdkLoad() {
+    if (window.firebase && window.firebase.auth) return Promise.resolve(window.firebase);
+    if (fbSdkPromise) return fbSdkPromise;
+    fbSdkPromise = new Promise(function (resolve, reject) {
+      var files = ['firebase-app-compat.js', 'firebase-auth-compat.js'];
+      var i = 0;
+      function next() {
+        if (i >= files.length) {
+          if (window.firebase && window.firebase.auth) return resolve(window.firebase);
+          return reject(new Error('Firebase लाइब्रेरी लोड नहीं हुई — इंटरनेट देखें'));
+        }
+        var f = files[i++];
+        var s = document.createElement('script');
+        s.src = FB_SDK_BASE + f;
+        s.async = false;
+        s.onload = function () { setTimeout(next, 0); };
+        s.onerror = function () { fbSdkPromise = null; reject(new Error('Firebase लाइब्रेरी लोड नहीं हुई — इंटरनेट कनेक्शन देखें')); };
+        document.head.appendChild(s);
+      }
+      next();
+    });
+    return fbSdkPromise;
+  }
+
+  /* Google पॉप-अप के लिए डोमेन — config.js में दिया हो तो वही, नहीं तो project से */
+  function fbAuthDomain() {
+    const c = cfg().firebase;
+    const d = String(c.authDomain || '').trim();
+    if (d) return d;
+    const pid = String(c.projectId || '').trim();
+    return pid ? pid + '.firebaseapp.com' : '';
+  }
+
+  async function fbGetAuth() {
+    const c = cfg().firebase;
+    if (!String(c.apiKey || '').trim()) throw new Error('Firebase API Key सेट नहीं है — सेटिंग्स → Firebase देखें');
+    if (!String(c.projectId || '').trim()) throw new Error('Firebase Project ID सेट नहीं है');
+    const fb = await fbSdkLoad();
+    try {
+      if (!fb.apps || !fb.apps.length) {
+        fb.initializeApp({ apiKey: c.apiKey, projectId: c.projectId, authDomain: fbAuthDomain() });
+      }
+    } catch (e) {
+      /* पहले से इनिट हो चुका है (duplicate app) — कोई बात नहीं */
+      if (!/already exists/i.test((e && e.message) || '')) throw e;
+    }
+    return fb.auth();
+  }
+
+  /* JWT से expiry निकालो (base64url पैडिंग संभालते हुए) */
+  function fbJwtExp(tok) {
+    try {
+      let p = String(tok || '').split('.')[1] || '';
+      p = p.replace(/-/g, '+').replace(/_/g, '/');
+      while (p.length % 4) p += '=';
+      const j = JSON.parse(atob(p));
+      return (j && j.exp) ? Number(j.exp) * 1000 : 0;
+    } catch (e) { return 0; }
+  }
+
+  /* Firebase के एरर — हमारी भाषा में, काम का निर्देश सहित */
+  function fbGoogleErrMsg(e) {
+    const code = String((e && e.code) || '');
+    const msg = String((e && e.message) || e || '');
+    const both = code + ' ' + msg;
+    if (/popup-closed-by-user|cancelled-popup-request/i.test(both)) return 'Google लॉगिन बंद कर दिया — कोई बात नहीं, दोबारा दबाएँ';
+    if (/unauthorized-domain/i.test(both)) return 'यह वेबसाइट Firebase में अनुमति-योग्य नहीं है — Firebase Console → Authentication → Settings → Authorized domains में "' + location.host + '" जोड़ें, फिर दोबारा दबाएँ';
+    if (/popup-blocked/i.test(both)) return 'पॉप-अप ब्लॉक हो गया — ब्राउज़र में पॉप-अप की अनुमति दें';
+    if (/operation-not-allowed/i.test(both)) return 'Firebase Console → Authentication → Sign-in method → Google को "Enable" करें';
+    if (/account-exists-with-different-credential/i.test(both)) return 'यह ईमेल पहले से किसी और तरीक़े से बना है — नीचे ईमेल/पासवर्ड से साइन-इन करें';
+    if (/network-request-failed/i.test(both)) return 'नेटवर्क नहीं चल रहा — इंटरनेट देखकर दोबारा दबाएँ';
+    if (/api-key-not-valid|API key not valid/i.test(both)) return 'Firebase API key ग़लत है — Project Settings → Web API Key से असली key लें';
+    if (/quota|too-many-requests/i.test(both)) return 'बहुत बार कोशिश हो गई — कुछ देर बाद दोबारा दबाएँ';
+    return 'Google लॉगिन नहीं हो पाया: ' + msg;
+  }
+
+  /* Google से साइन-इन — ब्राउज़र में Google का पॉप-अप */
+  async function fbGoogleSignIn() {
+    const auth = await fbGetAuth();
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    let cred = null;
+    try {
+      cred = await auth.signInWithPopup(provider);
+    } catch (e) {
+      throw new Error(fbGoogleErrMsg(e));
+    }
+    const u = cred && cred.user;
+    if (!u) throw new Error('Google लॉगिन पूरा नहीं हुआ — दोबारा कोशिश करें');
+    let idToken = '';
+    try { idToken = await u.getIdToken(true); } catch (e) { idToken = ''; }
+    if (!idToken) throw new Error('Google से टोकन नहीं मिला — दोबारा कोशिश करें');
+    const email = String(u.email || '').trim();
+    const name = String(u.displayName || '').trim();
+    const exp = fbJwtExp(idToken);
+    const a = {
+      email: email,
+      idToken: idToken,
+      refreshToken: u.refreshToken || '',
+      expiresAt: exp || (Date.now() + 3600 * 1000),
+      provider: 'google',
+      name: name
+    };
+    fbAuthSave(a);
+    autoCredSave(null);            /* Google में पासवर्ड नहीं — ऑटो खाता हटा दिया */
+    try { S.saveCfg({ firebase: { email: email } }); } catch (e) {}
+    S.state.firebase = { on: true, state: 'ok', msg: '✓ Google: ' + (email || name || 'जुड़ गया') };
+    log('Google से साइन-इन हो गया ✅ (' + (email || name) + ')', 'ok');
+    paintPill();
+    return a;
+  }
+  S.fbGoogleSignIn = fbGoogleSignIn;
+  S.fbAuthProvider = function () { const a = fbAuth(); return (a && a.provider) ? a.provider : (a ? 'email' : ''); };
+
   /* ---------------- अपने-आप Firebase खाता ----------------
      Rules बंद हैं (auth != null) — इसलिए ऐप को लॉगिन चाहिए।
      अब मैन्युअल लॉगिन की ज़रूरत नहीं: ऐप पहली बार अपना ही खाता बना लेता है
@@ -547,11 +668,15 @@
   S.fbAutoAuth = fbAutoAuth;
   S.fbAutoEmail = function () { const a = autoCred(); return a && a.email ? a.email : ''; };
   S.fbSignOut = function () {
+    const wasGoogle = S.fbAuthProvider() === 'google';
     fbAuthSave(null);
     S.state.firebase = { on: true, state: 'busy', msg: 'फिर से जुड़ रहा है…' }; paintPill();
     /* साइन-आउट के बाद भी डेटा सेव होता रहे — इसी फ़ोन के खाते से अपने-आप लॉगिन */
     setTimeout(async () => {
-      try { await fbAutoAuth(); log('Firebase से फिर से जुड़ गया ✅ — सेव जारी', 'ok'); }
+      try {
+        await fbAutoAuth();
+        log(wasGoogle ? 'Google हटा दिया ✅ — Firebase अपने-आप के खाते से सेव कर रहा है' : 'Firebase से फिर से जुड़ गया ✅ — सेव जारी', 'ok');
+      }
       catch (e) { log('Firebase से जुड़ नहीं पाया: ' + (e && e.message || e), 'warn'); }
       try { paintPill(); } catch (e) {}
     }, 700);
