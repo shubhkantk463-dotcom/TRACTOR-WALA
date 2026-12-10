@@ -551,7 +551,7 @@
       html += head('किसान खाता', active.length + ' चालू खाता' + (complete.length ? ' · ' + complete.length + ' पूरे हिसाब' : '') + ' · कुल बकाया ' + TW.money(TW.sum(TW.db.entries, (e) => e.amount - e.paid)),
         '<button class="btn btn-primary" data-act="new-farmer">' + U.svg('plus') + 'नया किसान</button>');
       html += '<div class="card"><div class="row">' +
-        '<div class="search-wrap">' + U.svg('search') + '<input class="input" id="khataSearch" placeholder="किसान का नाम, मोबाइल या गाँव खोजें" value= + TW.esc(V.khata.q || ) + ></div>' +
+        '<div class="search-wrap">' + U.svg('search') + '<input class="input" id="khataSearch" placeholder="किसान का नाम, मोबाइल या गाँव खोजें" value="' + TW.esc(V.khata.q || '') + '"></div>' +
         '<button class="btn btn-sm" data-act="sort-balance">' + U.svg('scale') + 'बकाये के हिसाब से</button>' +
         '<button class="btn btn-sm" data-act="sort-name">' + U.svg('list') + 'नाम के हिसाब से</button>' +
         '</div></div>';
@@ -563,7 +563,7 @@
       if (active.length) {
         html += '<div class="grid g-3">' + active.map((x) => {
           const fl = TW.fieldsOf(x.ids);
-          return '<div class="farmer-card" data-open-farmer= + x.f.id + >' +
+          return '<div class="farmer-card" data-open-farmer="' + x.f.id + '" role="button" tabindex="0">' +
             '<div class="fc-av">' + TW.esc(x.name.charAt(0)) + '</div>' +
             '<div class="fc-main"><div class="fc-name">' + TW.esc(x.name) + '</div>' +
             '<div class="fc-sub">' + TW.esc(x.f.village || '—') + ' · ' + fl.length + ' खेत · ' + x.st.count + ' काम' +
@@ -586,8 +586,19 @@
             ' · बिल ' + TW.money(x.st.billed) + '</span>' +
             '<span class="row" style="gap:6px">' +
             '<button class="btn btn-sm" data-act="farmer-open" data-id="' + x.f.id + '">खोलें</button>' +
-            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + x.f.id + '">' + U.svg('trash') + 'हटाओ</button>' +
+            '<button class="btn btn-sm btn-green" data-act="farmer-clear" data-id="' + x.f.id + '">' + U.svg('check') + 'हिसाब क्लियर करो</button>' +
             '</span></div>').join('') + '</div></div>';
+      }
+
+      /* ── ✅ हिसाब क्लियर (बंद हुए खाते — खेत भी खाली) ── */
+      const cleared = TW.clearedList ? TW.clearedList() : [];
+      if (cleared.length) {
+        html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('check') + '✅ हिसाब क्लियर (' + cleared.length + ')</div>' +
+          '<div class="card-sub">हिसाब पूरा हो गया — खाता और खेत दोनों क्लियर। चाहें तो वापस ला सकते हैं।</div></div>' +
+          '<div class="stack" style="gap:7px">' + cleared.map((f) =>
+            '<div class="kv"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)"> · ' + TW.esc(f.village || '') + '</small>' +
+            ' <span class="tag green">क्लियर</span></span>' +
+            '<button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button></div>').join('') + '</div></div>';
       }
 
       /* ── हटाए गए (वापस ला सकते हैं) ── */
@@ -660,6 +671,7 @@
         '<button class="btn" data-act="profile-image" data-id="' + id + '">' + U.svg('image') + 'इमेज भेजें</button>' +
         '<button class="btn" data-act="profile-settle" data-id="' + id + '">' + U.svg('check') + 'पूरा हिसाब चुकाएँ</button>' +
         '<button class="btn ' + (di.done ? 'btn-ghost' : 'btn-green') + '" data-act="farmer-done" data-id="' + id + '">' + U.svg('check') + (di.done ? 'फिर से चालू करें' : 'हिसाब पूरा करें ✅') + '</button>' +
+        '<button class="btn btn-green" data-act="farmer-clear" data-id="' + id + '">' + U.svg('check') + 'हिसाब क्लियर करो</button>' +
         '<button class="btn btn-red" data-act="profile-close" data-id="' + id + '">' + U.svg('trash') + 'खाता बंद करें</button>' +
         '</div>';
 
