@@ -955,7 +955,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
 
 </style>
-<meta name="build" content="2026-12-10 12:23">
+<meta name="build" content="2026-12-10 12:59">
 </head>
 <body>
 
@@ -1087,27 +1087,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
 <script>
 /* ===== config.js ===== */
-/* ============================================================================
-   TRACTOR WALA — क्लाइंट कॉन्फ़िग (एक ही जगह)
-   ----------------------------------------------------------------------------
-   ⚠️  ये दोनों "publishable" key हैं — Supabase और Firebase इन्हें जानबूझकर
-       ब्राउज़र में रखने के लिए बनाते हैं (उतनी ही सुरक्षा जितना कोई भी सार्वजनिक
-       वेबसाइट का JS कोड)। service_role key, PAT या कोई निजी कुंजी कभी यहाँ नहीं।
-
-   •  key बदलनी हो तो सिर्फ़ यही एक फ़ाइल बदलें — पूरा ऐप इसी से पढ़ता है।
-   •  सेटिंग्स UI से बदला गया मान (localStorage) इससे ऊपर रहता है, तो आपका
-       फ़ोन पर किया बदलाव मिटता नहीं।
-   •  निजी/लोकल ओवरराइड चाहिए तो config.local.js बनाएँ और .gitignore में रखें।
-   ========================================================================== */
 (function () {
   window.TW_CONFIG = {
-    /* परिवार लॉगिन (private mode) —
-       false (सार्वजनिक): ऐप सीधे खुलता है, जैसा अब है।
-       true  (निजी):     हर किसी को पहले Gmail से लॉगिन करना होगा और
-                         वह परिवार का सदस्य हो (tw_members) — बाहर का कोई
-                         हिसाब नहीं देख पाएगा। बदलने के लिए:
-                           supabase/private-mode.sql  एक बार चलाएँ
-                         फिर नीचे requireLogin: true कर दें। */
     requireLogin: false,
     supabase: {
       url: 'https://kmzgjgnkdzedfnlotlzz.supabase.co',
@@ -1116,11 +1097,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     firebase: {
       projectId: 'tractor-wala-96c86',
       apiKey: 'AIzaSyDAz3k1KmAACZB0jLzkx0Ay0hcj6bbORJw',
-      dbUrl: 'https://tractor-wala-96c86-default-rtdb.firebaseio.com'
+      dbUrl: 'https://tractor-wala-96c86-default-rtdb.firebaseio.com',
+      authDomain: 'tractor-wala-96c86.firebaseapp.com'   // Google लॉगिन (pop-up) के लिए ज़रूरी
     }
   };
 
-  /* config.local.js (निजी, .gitignore में) से ओवरराइड — यहाँ अगर फ़ाइल हो तो */
   try {
     var L = window.TW_CONFIG_LOCAL;
     if (L && L.supabase) Object.assign(window.TW_CONFIG.supabase, L.supabase);
@@ -1129,24 +1110,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/db.js ===== */
-/* =============================================================
-   TRACTOR WALA — Data layer (db.js)
-   Local-first ledger for Sanjay Yadav (Tractor WALA, Bihar)
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const KEY = 'tw_db_v1';
 
-  /* ---------------------------------------------------------
-     constants
-     --------------------------------------------------------- */
-  /* बिहार (दरभंगा/मधुबनी) की असली फसलें — कृषि विभाग व PMFBY के जिला-वार कैलेंडर के अनुसार */
   TW.CROPS = ['धान', 'गेहूँ', 'मक्का', 'मसूरी', 'अरहर', 'सरसों', 'तिल', 'आलू', 'मूँग', 'उरद', 'चना', 'जौ', 'सोयाबीन', 'सनई', 'ज्वार', 'ऊस', 'लसिम'];
 
-  /* मिथिला की नाप की इकाइयाँ — ढाला = बोझा (बिहार की न्यूनतम मजदूरी की सरकारी इकाई)
-     (नीचे दोबारा डाली गई सूची हटा दी गई — दो सूचियों से एक ही रखा, ताकि ढाला/बेर/कुंडी/मोर भी बने रहें) */
 
-  /* पेमेंट का तरीका — बिहार की असली बातें (नकद, अग्रिम, उपज/ढाला-देय, मंडी-बंधी, बटाई) */
   TW.PAY_MODES = [
     { id: 'cash', label: 'नगद' },
     { id: 'upi', label: 'ऑनलाइन / UPI' },
@@ -1159,8 +1129,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   ];
   TW.UNITS = ['टीना', 'आदमी', 'कट्ठा', 'बीघा', 'एकड़', 'ट्रिप', 'बोरी', 'मन', 'क्विंटल', 'घंटा', 'ढाला', 'बेर', 'कुंडी', 'मोर', 'टोला'];
 
-  /* दरें बिहार (दरभंगा/मधुबनी) के असली बाज़ार से — अपने इलाके में बदल लें
-     (कट्ठा ≈ 20–22 प्रति एकड़ उत्तर बिहार में) */
   TW.IMPLEMENTS = [
     { id: 'jutaai', name: 'जुताई', units: ['टीना', 'आदमी', 'कट्ठा', 'बीघा', 'एकड़', 'घंटा'],
       rates: { 'टीना': 120, 'आदमी': 150, 'कट्ठा': 60, 'बीघा': 700, 'एकड़': 1200, 'घंटा': 700 } },
@@ -1183,18 +1151,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.MONTHS = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवम्बर', 'दिसंबर'];
   TW.DAYS = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
 
-  /* ---------------------------------------------------------
-     small helpers
-     --------------------------------------------------------- */
   const pad = (n) => String(n).padStart(2, '0');
-  /* पंक्ति पर "बदला गया" का समय — सिंक में तय करने के लिए कि
-     लोकल नया है या सर्वर वाला (पुराना डेटा मिटे नहीं) */
   TW.touch = function (row) { if (row) row.updatedAt = Date.now(); return row; };
 
   TW.uid = (p = 'x') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  /* नई पंक्ति जोड़ो + updatedAt लगाओ
-     (TW.touch(TW.db.x.push({...})) गलत था — push() नंबर लौटाता है, ऑब्जेक्ट नहीं,
-      इसलिए नई पंक्ति पर updatedAt कभी नहीं लगता था और सिंक-मर्ज की टाइमस्टैम्प तुलना टूटती थी) */
   TW.pushRow = function (table, row) {
     if (!Array.isArray(table)) return null;
     const r = TW.touch(row);
@@ -1221,14 +1181,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.fmtDate = (iso) => { const d = TW.parseISO(iso); return d.getDate() + ' ' + TW.MONTHS[d.getMonth()] + ' ' + d.getFullYear(); };
   TW.fmtDateShort = (iso) => { const d = TW.parseISO(iso); return pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + String(d.getFullYear()).slice(2); };
   TW.fmtDay = (iso) => { const d = TW.parseISO(iso); return TW.DAYS[d.getDay()]; };
-  /* पूरा डेट — दिन, महीना, साल */
   TW.fmtDateFull = function (iso) {
     if (!iso) return '';
     const d = TW.parseISO(String(iso).slice(0, 10));
     if (isNaN(d.getTime())) return String(iso);
     return d.getDate() + ' ' + TW.MONTHS[d.getMonth()] + ' ' + d.getFullYear();
   };
-  /* समय — "दोपहर 5:20 बजे" */
   TW.fmtTime = function (t) {
     if (!t) return '';
     const p = String(t).split(':');
@@ -1249,9 +1207,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.monthLabel = (mk) => { const p = mk.split('-'); return TW.MONTHS[+p[1] - 1] + ' ' + p[0]; };
   TW.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  /* ---------------------------------------------------------
-     seasons
-     --------------------------------------------------------- */
   TW.buildSeasons = (now) => {
     const y = now.getFullYear(), list = [];
     for (let yy = y - 2; yy <= y + 1; yy++) {
@@ -1270,10 +1225,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const m = inRange.find((s) => s.crop === crop);
       if (m) return m;
     }
-    /* फसल का अपना सीजन सहीजन (आने वाला या पिछला) — यह हमेशा फसल के सीजन में रहता है,
-       किसी दूसरे फसल के सीजन में नहीं।
-       (बग: पहले यहां "कोई भी सीजन" चुन लेता था,
-       इसलिए हर सीजन का अलग हिसाब गलत था) */
     if (crop) {
       const byCrop = list.filter((s) => s.crop === crop).sort((a, b) => a.start.localeCompare(b.start));
       if (byCrop.length) {
@@ -1292,9 +1243,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   };
   TW.seasonList = () => TW.db.seasons.slice().sort((a, b) => b.start.localeCompare(a.start));
 
-  /* ---------------------------------------------------------
-     default state
-     --------------------------------------------------------- */
   function emptyDB() {
     const now = new Date();
     return {
@@ -1312,11 +1260,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     };
   }
 
-  /* ---------------------------------------------------------
-     seed — realistic Bihar demo data (relative to today)
-     --------------------------------------------------------- */
   function seedDB() {
-    // नमूना (demo) डेटा अब नहीं बनता — ऐप साफ़ खुलता है, सिर्फ़ असली काम भरो
     var db = emptyDB();
     TW.db = db;
     db.settings.demo = false;
@@ -1336,7 +1280,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.save = function (immediate, silent) {
     const doSave = () => {
       try { localStorage.setItem(KEY, JSON.stringify(TW.db)); } catch (e) { console.warn('save failed', e); }
-      /* silent = सर्वर से आया हिसाब — वहाँ वापस भेजने की ज़रूरत नहीं (लूप बनता था) */
       if (TW.sync && !silent) { try { TW.sync.stampDirty(); TW.sync.scheduleAuto(); } catch (e) {} }
     };
     if (immediate) { clearTimeout(saveTimer); doSave(); return; }
@@ -1361,10 +1304,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   };
 
-  /* मास्टर CSV — किसान + काम (एंट्री) + भुगतान, एक ही फ़ाइल।
-     पुराना "मास्टर Excel" एक स्थिर Google-Sheet स्नैपशॉट था (हमेशा पुराना) —
-     अब यह लाइव डेटा से बनता है, इसलिए कहीं कोई बाइनरी फ़ाइल नहीं चाहिए।
-     Excel/LibreOffice में सीधे खुलती है (UTF-8 BOM + CRLF)। */
   TW.exportCSV = function () {
     const db = TW.db || {};
     const fBy = {}; (db.farmers || []).forEach(f => { fBy[f.id] = f; });
@@ -1409,15 +1348,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.db = d; TW.save(true); return true;
   };
 
-  /* ---------------------------------------------------------
-     CRUD
-     --------------------------------------------------------- */
   TW.farmerById = (id) => TW.db.farmers.find((f) => f.id === id) || null;
-  /* नाम साफ़ करो (लिखावट का फ़र्क न रहे) */
   TW.normName = function (s) {
     return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
   };
-  /* हिसाब पूरा (टिक) — पूरे नाम-समूह पर लगता है, ताकि एक ही नाम वाले सारे खाते एक साथ चलें */
   TW.isDone = function (id) {
     const ids = TW.sameNameIds(id);
     return (TW.db.farmers || []).some((f) => ids.indexOf(f.id) >= 0 && f.done);
@@ -1439,13 +1373,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.save();
     return n;
   };
-  /* हटाओ — ऐप से छिप जाता है (सर्वर पर डेटा मिटता नहीं, वापस ला सकते हैं) */
   TW.isArchived = function (id) {
     const ids = TW.sameNameIds(id);
     return (TW.db.farmers || []).some((f) => ids.indexOf(f.id) >= 0 && f.archived);
   };
-  /* क्लियर = खाता हटा + उसका खेत भी खाली (सब वापस लायक)
-     — "डेटा कभी नहीं मिटता": यह आर्काइव है, "हिसाब क्लियर" नाम से दिखता है */
   TW.setArchived = function (id, on) {
     const ids = TW.sameNameIds(id);
     let n = 0;
@@ -1460,7 +1391,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       }
       TW.touch(f); n++;
     });
-    /* खेत भी — क्लियर के बाद खेत खाली दिखे, वापस लाने पर फिर दिखे */
     (TW.db.fields || []).forEach((fl) => {
       if (ids.indexOf(fl.farmerId) < 0) return;
       if (on) { fl.archived = true; fl.archivedAt = TW.today(); }
@@ -1470,13 +1400,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.save();
     return n;
   };
-  /* जिनका हिसाब क्लियर हुआ — अलग सूची (बेचने/होम पर साफ़ दिखे) */
   TW.clearedList = function () {
     return (TW.db.farmers || []).filter((f) => f.cleared);
   };
-  /* हर सीजन का अलग हिसाब (एक नाम = एक प्रोफ़ाइल) */
   TW.farmerSeasonRows = function (farmerId) {
-    /* सारे सीजन एक नाम के नीचे हैं (एक नाम = एक प्रोफाइल) */
     let ids;
     if (Array.isArray(farmerId)) {
       ids = farmerId;
@@ -1502,9 +1429,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }).sort((a, b) => (a.id < b.id ? 1 : (a.id > b.id ? -1 : 0)));
   };
 
-  /* ID या ID-समूह — दोनों चलते हैं (एक नाम = एक प्रोफ़ाइल) */
   TW.idsOf = function (fid) { return Array.isArray(fid) ? fid : [fid]; };
-  /* एक ही नाम वाले सारे खातों के ID — इसी नाम की सारी एंट्री एक प्रोफ़ाइल में */
   TW.sameNameIds = function (id) {
     const f = TW.farmerById(id);
     if (!f) return [];
@@ -1530,7 +1455,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const existing = TW.findFarmer(name);
     if (existing) {
       if (phone && !existing.phone) { existing.phone = phone; TW.touch(existing); TW.save(); }
-      /* नया काम शुरू हो गया तो खाता फिर से चालू (हिसाब पूरा/हटाया हट जाए) */
       const gids = TW.sameNameIds(existing.id);
       let revived = false;
       (TW.db.farmers || []).forEach((f) => {
@@ -1542,8 +1466,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       if (revived) TW.save();
       return { farmer: existing, created: false };
     }
-    /* ID = K001, K002… — शीट के किसान-सूची टेम्पलेट से exactly मेल खाता है,
-       इसलिए शीट और Firebase दोनों में एक ही किसान की ID एक जैसी रहती है */
     const used = {};
     (TW.db.farmers || []).forEach((x) => { if (x && x.id) used[String(x.id).toUpperCase()] = 1; });
     let n = 1, id = '';
@@ -1572,7 +1494,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     e.amount = TW.num(e.amount);
     TW.touch(e);
     TW.db.entries.push(e);
-    /* नया काम = हिसाब फिर से चालू (टिक हट जाए) */
     if (e.farmerId && TW.markDone) {
       const gids = TW.sameNameIds(e.farmerId);
       let revived = false;
@@ -1598,14 +1519,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.save();
   };
 
-  /* payments — FIFO allocation: पहले पुराना बकाया, फिर सबसे पुरानी डायरी एंट्री */
   TW.addPayment = function (farmerId, amount, mode, date, note) {
     amount = TW.num(amount);
     let left = amount;
     const allocations = [];
     const opAlloc = [];
 
-    /* 1) पिछला बकाया (opening) — सबसे पुराने से */
     const opens = (TW.db.openings || []).filter((o) => o.farmerId === farmerId)
       .sort((a, b) => String(a.oldSeason || a.createdAt).localeCompare(String(b.oldSeason || b.createdAt)));
     opens.forEach((o) => {
@@ -1618,7 +1537,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       left -= give;
     });
 
-    /* 2) काम की एंट्री (FIFO — सबसे पुरानी पहले) */
     const pend = TW.entriesOf(farmerId).filter((e) => e.amount - e.paid > 0.5);
     pend.forEach((e) => {
       if (left <= 0.5) return;
@@ -1638,7 +1556,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return { payment: p, allocated: amount - left, unallocated: left };
   };
 
-  /* पुराने सीजन का बकाया (Sheet: पिछला_बकाया) */
   TW.addOpening = function (farmerId, crop, oldSeason, amount, note) {
     const o = TW.touch({
       id: TW.uid('op'), farmerId: farmerId, crop: crop || 'धान',
@@ -1661,7 +1578,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return TW.sum(TW.openingsOf(farmerId), (o) => TW.num(o.paid));
   };
 
-  /* ड्राइवर को पगार देना (Sheet: पगार_भुगतान) */
   TW.addSalaryPayment = function (driverId, forMonth, amount, date, note) {
     const p = TW.touch({
       id: TW.uid('sp'), driverId: driverId, forMonth: forMonth || TW.monthKey(date || TW.today()),
@@ -1678,7 +1594,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.driverById = function (id) {
     return (TW.db.drivers || []).find((d) => d.id === id) || null;
   };
-  /* ड्राइवर का नाम → ID (सर्वर पर नाम के साथ भेजा गया था, अब ID वापस चाहिए) */
   TW.driverIdByName = function (name) {
     const n = String(name || '').trim().toLowerCase();
     if (!n) return '';
@@ -1686,8 +1601,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const hit = list.find((d) => String(d.name || '').trim().toLowerCase() === n);
     return hit ? hit.id : '';
   };
-  /* एंट्री पर ड्राइवर का लिंक वापस जोड़ो — सिंक के बाद
-     (टेबल-ऑर्डर में डायरी ड्राइवर से पहले मिलती है, इसलिए नाम से दोबारा देखना पड़ता है) */
   TW.resolveEntryDrivers = function () {
     let n = 0;
     (TW.db.entries || []).forEach((e) => {
@@ -1700,8 +1613,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return n;
   };
 
-  /* नया खाता — इस फ़ोन का सारा डेटा साफ़ (रेट कार्ड/PIN/सेटिंग बनी रहती हैं)
-     सर्वर का डेटा नहीं हटता — वो अलग (SQL) से साफ़ होता है। */
   TW.resetLocal = function () {
     ['farmers', 'fields', 'entries', 'payments', 'openings', 'salaryPayments',
      'drivers', 'attendance', 'diesel', 'maintenance', 'bookings', 'rows'].forEach((k) => {
@@ -1711,7 +1622,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.save(true, true);
     return true;
   };
-  /* सिर्फ़ नमूना (demo) डेटा हटाओ — असली रिकॉर्ड कभी नहीं */
   TW.clearDemoLocal = function () {
     const keep = (arr) => (arr || []).filter((x) => !x.demo);
     TW.db.farmers = keep(TW.db.farmers);
@@ -1730,7 +1640,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return true;
   };
 
-  /* ड्राइवर — नाम, मोबाइल, महीने की फिक्स पगार */
   TW.addDriver = function (name, phone, salary, joinedAt) {
     const n = String(name || '').trim();
     if (!n) return null;
@@ -1751,7 +1660,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.save();
     return d;
   };
-  /* इस महीने की पगार दी जा चुकी है या नहीं — salaryPayments से (वो सिंक होता है) */
   TW.driverSalaryPaid = function (driverId, monthKey) {
     return (TW.db.salaryPayments || []).find(
       (p) => p.driverId === driverId && (p.forMonth || TW.monthKey(p.date)) === monthKey) || null;
@@ -1761,13 +1669,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return { count: list.length, billed: TW.sum(list, (e) => e.amount), paid: TW.sum(list, (e) => e.paid), list: list };
   };
 
-  /* ---------------------------------------------------------
-     सफ़ाई: टेस्ट/नमूना डेटा जो गलती से सर्वर पर चला गया हो — उसे बही से हटा दो
-     (डेटा कभी सर्वर से मिटता नहीं, पर लोकल बही में दिखना भी नहीं चाहिए)
-     --------------------------------------------------------- */
   const JUNK_NAMES = ['टेस्ट किसान', 'बकाया किसान', 'टेस्ट बुकिंग', 'मोहन सिंह'];
-  /* एक बार की सफ़ाई — 26-29 नवम्बर की टेस्टिंग से बची हुई पंक्तियाँ
-     (मेरे टेस्ट ने ग़लती से लाइव सर्वर पर पहुँच गई थीं — अब बही में नहीं दिखेंगी) */
   const CLEANUP_IDS = {
     farmers: ['farmers_K001', 'farmers_K002'],
     diary: ['diary_e_mwxhihdk4s7f4', 'diary_e_mwxhihdka7yuv', 'diary_e_mwxhhwo5l36hs', 'diary_e_mwyuilzojutsr', 'diary_e_mx17gok1a3xt2', 'diary_e_mwyl2g1p3e5gj', 'diary_e_mwxh9nu16arik', 'diary_e_mwzrnxrm9i0bh', 'diary_e_mx17jzi46cxzj', 'diary_e_mx1j3vyry43yv', 'diary_e_mwxhbadbykq3i', 'diary_e_mx1iux0qevs5n', 'diary_e_mwzt7qj8pv9v1'],
@@ -1791,7 +1693,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       TW.db.payments = (TW.db.payments || []).filter((p) => !junk[p.farmerId]);
       TW.db.openings = (TW.db.openings || []).filter((o) => !junk[o.farmerId]);
     }
-    /* टेस्ट से बची ठीक-ठीक पंक्तियाँ (ID से) */
     const dropIds = (arr, tbl) => (arr || []).filter((x) => (CLEANUP_IDS[tbl] || []).indexOf(x.id) < 0);
     TW.db.farmers = dropIds(TW.db.farmers, 'farmers');
     TW.db.entries = dropIds(TW.db.entries, 'diary');
@@ -1810,9 +1711,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return false;
   };
 
-  /* ---------------------------------------------------------
-     computations
-     --------------------------------------------------------- */
 
   TW.sum = (arr, fn) => arr.reduce((a, x) => a + TW.num(fn ? fn(x) : x), 0);
 
@@ -1841,7 +1739,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       map[k].billed += e.amount; map[k].paid += e.paid; map[k].count += 1; map[k].qty += e.qty;
       if (e.unit === 'एकड़' || e.unit === 'बीघा' || e.unit === 'कट्ठा' || e.unit === 'टीना') map[k].area += e.qty;
     });
-    /* पिछला बकाया भी उसी फसल के साथ जोड़ो (फसलें आपस में कभी नहीं मिलतीं) */
     TW.openingsOf(farmerId).forEach((o) => {
       const k = o.crop || 'अन्य';
       map[k] = map[k] || { crop: k, billed: 0, paid: 0, pending: 0, count: 0, area: 0, qty: 0, unit: '', opening: 0 };
@@ -1851,7 +1748,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return Object.values(map).sort((a, b) => b.billed - a.billed);
   };
 
-  /* carry-forward: pending from seasons BEFORE the given one */
   TW.openingBalance = function (farmerId, seasonId) {
     if (!seasonId || seasonId === 'all') {
       const pend = TW.entriesOf(farmerId).filter((e) => e.amount - e.paid > 0.5);
@@ -1879,7 +1775,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return { total: years.reduce((a, y) => a + y.amount, 0), years };
   };
 
-  /* season P&L */
   TW.seasonPL = function (seasonId) {
     const s = TW.seasonById(seasonId);
     const list = TW.db.entries.filter((e) => e.seasonId === seasonId);
@@ -1889,7 +1784,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const diesel = TW.sum(TW.db.diesel.filter((d) => d.seasonId === seasonId), (d) => d.amount);
     const maint = TW.sum(TW.db.maintenance.filter((d) => d.seasonId === seasonId), (d) => d.amount);
     const litres = TW.sum(TW.db.diesel.filter((d) => d.seasonId === seasonId), (d) => d.litres);
-    // driver salary — months overlapped inside the season window
     let salary = 0;
     if (s) {
       const end = s.end < TW.today() ? s.end : TW.today();
@@ -1918,7 +1812,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return Object.keys(m).map((k) => ({ label: k, value: m[k] })).sort((a, b) => b.value - a.value);
   };
 
-  /* all-season series for charts */
   TW.seasonSeries = function () {
     return TW.seasonList().slice().reverse().filter((s) => {
       const pl = TW.seasonPL(s.id);
@@ -1942,7 +1835,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return out;
   };
 
-  /* daily driver tally */
   TW.driverTally = function (driverId, date) {
     const list = TW.db.entries.filter((e) => e.driverId === driverId && e.date === date);
     return {
@@ -1965,7 +1857,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       r.pending += e.amount - e.paid; r.count += 1; r.entries.push(e);
       if (e.date < r.oldest) r.oldest = e.date;
     });
-    /* पुराना बकाया भी जोड़ो */
     (TW.db.openings || []).forEach((o) => {
       const due = Math.max(0, TW.num(o.amount) - TW.num(o.paid));
       if (due <= 0.5) return;
@@ -1975,7 +1866,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return Object.values(map).sort((a, b) => b.pending - a.pending);
   };
 
-  /* पुराने फ़ोन/ब्राउज़र में बचा नमूना डेटा — एक बार में हटा दो (असली रिकॉर्ड कभी नहीं) */
   TW.purgeDemo = function () {
     var d = TW.db; if (!d) return 0;
     var n = 0;
@@ -1994,23 +1884,16 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     TW.db = TW.load() || seedDB();
     var purged = TW.purgeDemo();
     if (purged) { try { TW.save(true); } catch (e) {} }
-    /* टेस्ट/नमूना डेटा जो गलती से सर्वर पर चला गया हो — बही से हटा दो */
     try { if (TW.sweepTestData()) { /* सफ़ाई हो गई */ } } catch (e) {}
     TW.save(true);
   };
 })();
 
 /* ===== js/ui.js ===== */
-/* =============================================================
-   TRACTOR WALA — UI kit (icons, toast, modal, motion fx)
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const UI = (TW.ui = {});
 
-  /* ---------------------------------------------------------
-     icon set — 24x24 stroke icons
-     --------------------------------------------------------- */
   const P = {
     home: '<path d="M4 11.5 12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/>',
     diary: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 1 6.5 18H19"/><path d="M9 8h7M9 12h7"/>',
@@ -2084,9 +1967,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
   };
 
-  /* ---------------------------------------------------------
-     toast
-     --------------------------------------------------------- */
   UI.toast = function (msg, type = 'ok', ms = 3200) {
     const root = document.getElementById('toastRoot');
     const t = document.createElement('div');
@@ -2098,9 +1978,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return t;
   };
 
-  /* ---------------------------------------------------------
-     modal
-     --------------------------------------------------------- */
   UI.modal = function (opts) {
     const back = document.createElement('div');
     back.className = 'modal-back';
@@ -2143,9 +2020,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return m;
   };
 
-  /* ---------------------------------------------------------
-     animated counter
-     --------------------------------------------------------- */
   UI.countTo = function (el, to, opts) {
     if (!el) return;
     opts = opts || {};
@@ -2162,9 +2036,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     requestAnimationFrame(frame);
   };
 
-  /* ---------------------------------------------------------
-     success check pop
-     --------------------------------------------------------- */
   UI.checkPop = function (x, y) {
     const d = document.createElement('div');
     d.className = 'check-pop';
@@ -2175,9 +2046,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     setTimeout(() => d.remove(), 1100);
   };
 
-  /* ---------------------------------------------------------
-     confetti (light)
-     --------------------------------------------------------- */
   let fxCanvas, fxCtx, fxParts = [], fxRaf = null;
   function fxSetup() {
     fxCanvas = document.getElementById('fxCanvas');
@@ -2221,9 +2089,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     else { fxRaf = null; fxCtx.clearRect(0, 0, innerWidth, innerHeight); }
   }
 
-  /* ---------------------------------------------------------
-     ripple on buttons
-     --------------------------------------------------------- */
   UI.ripple = function (e, el) {
     const target = el || e.currentTarget;
     if (!target || typeof target.getBoundingClientRect !== 'function') return;
@@ -2244,9 +2109,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }, true);
   };
 
-  /* ---------------------------------------------------------
-     speak (Hindi voice reminder)
-     --------------------------------------------------------- */
   UI.speak = function (text, lang) {
     try {
       if (!window.speechSynthesis) { UI.toast('इस फ़ोन में आवाज़ सुनाने की सुविधा नहीं है', 'err'); return false; }
@@ -2262,9 +2124,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   };
   UI.stopSpeak = function () { try { window.speechSynthesis.cancel(); } catch (e) {} };
 
-  /* ---------------------------------------------------------
-     WhatsApp helpers
-     --------------------------------------------------------- */
   UI.waLink = function (phone, text) {
     const p = String(phone || '').replace(/\D/g, '');
     const num = p.length === 10 ? '91' + p : p;
@@ -2289,22 +2148,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return 'downloaded';
   };
 
-  /* ---------------------------------------------------------
-     boot helpers
-     --------------------------------------------------------- */
   UI.init = function () { fxSetup(); UI.hydrateIcons(document); UI.bindRipples(document); };
 })();
 
 /* ===== js/auth.js ===== */
-/* =============================================================
-   TRACTOR WALA — परिवार लॉगिन (Gmail / Google OAuth)
-   ------------------------------------------------------------
-   config.js में  requireLogin: true  हो तो ऐप खुलने से पहले
-   Gmail से लॉगिन करना पड़ता है। हिसाब आपके Supabase project में
-   रहता है और RLS सिर्फ़ परिवार के सदस्यों को दिखाता है।
-
-   कोई बाहरी लाइब्रेरी नहीं — सीधे Supabase Auth REST + PKCE।
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const U = TW.ui || {};
@@ -2316,13 +2163,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
   const conf = function () {
     const c = (window.TW_CONFIG && window.TW_CONFIG.supabase) || {};
-    /* config.js mein key "anonKey" hoti hai — "key" bhi maan lo (sync.js jaisa) */
     return { url: c.url || '', key: c.anonKey || c.key || '' };
   };
   A.enabled = function () { return !!(window.TW_CONFIG && window.TW_CONFIG.requireLogin); };
   A.isPrivate = false;   /* server se pata chala ki site private hai */
 
-  /* सर्वर से पूछो — site public है या private (RLS anon बंद है या नहीं) */
   A.mode = async function () {
     const c = conf();
     const forced = A.enabled() ? 'private' : null;
@@ -2338,7 +2183,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return forced === 'private' ? 'private' : 'public';
   };
 
-  /* ---------------- छोटे helper ---------------- */
   function b64url(buf) {
     let s = '';
     const b = new Uint8Array(buf);
@@ -2365,7 +2209,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   A.user = function () { const s = read(); return (s && s.user) || null; };
   A.email = function () { const u = A.user(); return (u && u.email) || ''; };
 
-  /* ---------------- टोकन ---------------- */
   A.tokenSync = function () {
     const s = read();
     if (!s || !s.access_token) return null;
@@ -2421,9 +2264,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (TW.app && TW.app.refresh) TW.app.refresh();
   };
 
-  /* ---------------- Gmail magic-link (Supabase OTP) ----------------
-     सबसे आसान तरीका: अपना Gmail डालो → Supabase एक लिंक भेजता है →
-     क्लिक करते ही लॉगिन। न Google Cloud Console, न पासवर्ड। */
   A.sendMagicLink = async function (email) {
     const c = conf();
     if (!c.url || !email) return false;
@@ -2445,7 +2285,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* ---------------- Gmail (Google OAuth) ---------------- */
   A.startOAuth = async function (provider) {
     const c = conf();
     if (!c.url) return false;
@@ -2506,7 +2345,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     } catch (e) { return false; }
   };
 
-  /* ---------------- आपके JWT से REST ---------------- */
   async function rest(path, opts) {
     const c = conf();
     const tok = await A.token();
@@ -2523,7 +2361,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   A.rest = rest;
 
-  /* ---------------- परिवार की जाँच ---------------- */
   A.member = async function () {
     const u = A.user();
     if (!u || !u.id) return null;
@@ -2553,8 +2390,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return r.ok;
   };
 
-  /* ---------------- जाँच: सदस्य? कोड सही? ----------------
-     fail-closed: पक्का नहीं हो सकता तो अंदर मत जाने दो। */
   A.fetchUser = async function () {
     const c = conf();
     const tok = await A.token();
@@ -2589,7 +2424,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return true;
   };
 
-  /* ---------------- लॉगिन की खिड़की ---------------- */
   function gateHtml(msg, kind) {
     return '<div class="auth-gate" id="authGate"><div class="auth-card">' +
       '<img class="auth-logo" src="assets/tractor-logo.svg" alt="TRACTOR WALA">' +
@@ -2628,7 +2462,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (go) go.addEventListener('click', function () { login('google', go); });
     if (goGh) goGh.addEventListener('click', function () { login('github', goGh); });
 
-    /* Gmail magic-link */
     const mailIn = document.getElementById('authMail');
     const mailBtn = document.getElementById('authMailBtn');
     if (mailBtn) mailBtn.addEventListener('click', async function () {
@@ -2650,7 +2483,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   A.mountGate = mountGate;
 
-  /* ---------------- दरवाज़ा (gate) ---------------- */
   A.gate = async function () {
     const mode = await A.mode();
     A.isPrivate = (mode === 'private');
@@ -2671,7 +2503,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return false;
   };
 
-  /* टोकन पहले से ताज़ा रखो */
   A.keepAlive = function () {
     if (A._ka) return;
     A._ka = setInterval(function () { A.refresh(); }, 5 * 60 * 1000);
@@ -2683,15 +2514,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/charts.js ===== */
-/* =============================================================
-   TRACTOR WALA — canvas chart engine (3D bars, donut, line, gauge)
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const C = (TW.charts = {});
   const registry = new WeakMap();
-  /* हाइट एक बार पकड़ो — वरना हर redraw पर canvas.height attribute दोगुना हो जाता था
-     (और dpr=2 वाले फ़ोन पर चार्ट 128000px ऊँचा होकर गायब हो जाता था) */
   const heights = new WeakMap();
   const sizes = new WeakMap();
 
@@ -2772,9 +2598,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return g;
   }
 
-  /* ---------------------------------------------------------
-     3D BAR CHART
-     --------------------------------------------------------- */
   C.bar3D = function (canvas, opt) {
     if (!canvas) return null;
     const labels = opt.labels || [], series = opt.series || [];
@@ -2792,7 +2615,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       max = niceMax(max || 10);
       const t = easeOut(anim);
 
-      // grid
       ctx.save();
       ctx.font = '600 10px "Noto Sans Devanagari", sans-serif';
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
@@ -2820,27 +2642,23 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           const y = padT + plotH - bh;
           const c1 = s.color, c2 = shade(s.color, -28);
 
-          // side face (right) — parallelogram: front-top → back-top → back-bottom → front-bottom
           ctx.beginPath();
           ctx.moveTo(x + barW, y); ctx.lineTo(x + barW + depth, y - depth);
           ctx.lineTo(x + barW + depth, y + bh - depth); ctx.lineTo(x + barW, y + bh);
           ctx.closePath();
           ctx.fillStyle = shade(s.color, -46); ctx.fill();
 
-          // top face
           ctx.beginPath();
           ctx.moveTo(x, y); ctx.lineTo(x + depth, y - depth);
           ctx.lineTo(x + barW + depth, y - depth); ctx.lineTo(x + barW, y);
           ctx.closePath();
           ctx.fillStyle = shade(s.color, 26); ctx.fill();
 
-          // front face
           const g = grad(ctx, x, y, bh, c1, c2);
           roundRect(ctx, x, y, barW, bh, Math.min(5, barW / 3));
           ctx.fillStyle = g; ctx.fill();
           ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
 
-          // value label
           if (opt.showValues !== false && v > 0) {
             ctx.save();
             ctx.font = '700 10px "Noto Sans Devanagari", sans-serif';
@@ -2849,7 +2667,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             ctx.restore();
           }
         });
-        // category label
         ctx.save();
         ctx.font = '600 10.5px "Noto Sans Devanagari", sans-serif';
         ctx.fillStyle = '#55463a'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -2859,7 +2676,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         ctx.restore();
       });
 
-      // floor shadow
       ctx.save();
       ctx.fillStyle = 'rgba(122,84,43,.07)';
       ctx.beginPath();
@@ -2882,9 +2698,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return { redraw: () => { anim = 0; draw(); } };
   };
 
-  /* ---------------------------------------------------------
-     DONUT
-     --------------------------------------------------------- */
   C.donut = function (canvas, opt) {
     if (!canvas) return null;
     const items = (opt.items || []).filter((i) => i.value > 0);
@@ -2912,7 +2725,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         ctx.stroke();
         a0 += span;
       });
-      // inner shadow ring
       ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(122,84,43,.13)'; ctx.lineWidth = 2; ctx.stroke();
       if (anim < 1) { anim = Math.min(1, anim + 0.06); requestAnimationFrame(draw); }
@@ -2922,9 +2734,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return { redraw: () => { anim = 0; draw(); } };
   };
 
-  /* ---------------------------------------------------------
-     LINE / AREA
-     --------------------------------------------------------- */
   C.line = function (canvas, opt) {
     if (!canvas) return null;
     const labels = opt.labels || [], series = opt.series || [];
@@ -2955,17 +2764,14 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       series.forEach((s) => {
         const pts = s.values.map((v, i) => [X(i), Y(v)]);
         if (!pts.length) return;
-        // area
         const g = ctx.createLinearGradient(0, padT, 0, padT + plotH);
         g.addColorStop(0, hexA(s.color, .32)); g.addColorStop(1, hexA(s.color, 0));
         ctx.beginPath(); ctx.moveTo(pts[0][0], padT + plotH);
         smoothPath(ctx, pts); ctx.lineTo(pts[pts.length - 1][0], padT + plotH); ctx.closePath();
         ctx.fillStyle = g; ctx.fill();
-        // stroke
         ctx.beginPath(); smoothPath(ctx, pts);
         ctx.strokeStyle = s.color; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
         ctx.shadowColor = hexA(s.color, .35); ctx.shadowBlur = 8; ctx.stroke(); ctx.shadowBlur = 0;
-        // dots
         pts.forEach((p) => {
           ctx.beginPath(); ctx.arc(p[0], p[1], 3.2, 0, Math.PI * 2);
           ctx.fillStyle = '#fffdf6'; ctx.fill();
@@ -3001,9 +2807,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   C.hexA = hexA;
 
-  /* ---------------------------------------------------------
-     GAUGE (diesel / efficiency)
-     --------------------------------------------------------- */
   C.gauge = function (canvas, opt) {
     if (!canvas) return null;
     let anim = 0;
@@ -3023,7 +2826,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const g = ctx.createLinearGradient(cx - R, cy, cx + R, cy);
       g.addColorStop(0, '#2e4a3b'); g.addColorStop(.55, '#d8a441'); g.addColorStop(1, '#b23a2e');
       ctx.strokeStyle = g; ctx.lineWidth = 13; ctx.stroke();
-      // needle
       const na = a0 + (a1 - a0) * frac;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(na) * (R - 12), cy + Math.sin(na) * (R - 12));
       ctx.strokeStyle = '#55463a'; ctx.lineWidth = 3; ctx.stroke();
@@ -3042,11 +2844,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/slip.js ===== */
-/* =============================================================
-   TRACTOR WALA — Canvas engine
-   1) Torn-paper "फर्दा / रसीद" slip (WhatsApp visual slip)
-   2) Full farmer ledger page as a printable image
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const S = (TW.slip = {});
@@ -3073,27 +2870,20 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return text + '…';
   }
 
-  /* ---------- tiny tractor emblem drawn on canvas ---------- */
   function drawTractor(ctx, x, y, s, color) {
     ctx.save();
     ctx.translate(x, y); ctx.scale(s / 100, s / 100);
     ctx.strokeStyle = color; ctx.fillStyle = color;
     ctx.lineWidth = 3.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    // bonnet (filled body)
     ctx.beginPath();
     ctx.moveTo(44, 34); ctx.lineTo(52, 14); ctx.lineTo(78, 14); ctx.lineTo(84, 30); ctx.closePath();
     ctx.globalAlpha = .88; ctx.fill(); ctx.globalAlpha = 1;
-    // chassis
     ctx.beginPath(); ctx.moveTo(10, 34); ctx.lineTo(48, 34); ctx.stroke();
-    // canopy frame
     ctx.beginPath(); ctx.moveTo(12, 34); ctx.lineTo(12, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(7, 7); ctx.lineTo(42, 6); ctx.stroke();
-    // exhaust stack
     ctx.beginPath(); ctx.moveTo(56, 13); ctx.lineTo(58, 2); ctx.stroke();
-    // seat + steering
     ctx.beginPath(); ctx.moveTo(28, 32); ctx.lineTo(28, 22); ctx.lineTo(40, 22); ctx.lineTo(40, 32); ctx.stroke();
     ctx.beginPath(); ctx.arc(47, 20, 4, 0, Math.PI * 2); ctx.stroke();
-    // wheels
     ctx.beginPath(); ctx.arc(24, 41, 13, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(80, 46, 9, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(24, 41, 4.5, 0, Math.PI * 2); ctx.fill();
@@ -3102,11 +2892,9 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.drawTractor = drawTractor;
 
-  /* ---------- torn edge path ---------- */
   function tornPath(ctx, W, H, rng) {
     ctx.beginPath();
     ctx.moveTo(0, 16);
-    // top torn edge
     let x = 0;
     while (x < W) {
       const step = 16 + rng() * 26;
@@ -3114,14 +2902,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const y = 6 + rng() * 18;
       ctx.lineTo(x, y);
     }
-    // right edge (slight wave) then torn bottom-right corner
     ctx.lineTo(W, H * 0.62);
     ctx.lineTo(W - 26, H * 0.66);
     ctx.lineTo(W - 8, H * 0.70);
     ctx.lineTo(W - 34, H * 0.74);
     ctx.lineTo(W, H * 0.80);
     ctx.lineTo(W, H - 12);
-    // bottom torn edge (right → left)
     let bx = W;
     while (bx > 0) {
       const step = 16 + rng() * 26;
@@ -3136,30 +2922,23 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const g = ctx.createLinearGradient(0, 0, W, H);
     g.addColorStop(0, '#fffdf6'); g.addColorStop(.45, '#fbf5e7'); g.addColorStop(1, '#f3ead6');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // ruled lines
     ctx.strokeStyle = 'rgba(57,99,134,.11)'; ctx.lineWidth = 1;
     for (let y = 120; y < H - 20; y += 34) { ctx.beginPath(); ctx.moveTo(56, y); ctx.lineTo(W - 40, y); ctx.stroke(); }
-    // red margin (double line) like a diary page
     ctx.strokeStyle = 'rgba(178,58,46,.55)'; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(96, 0); ctx.lineTo(96, H); ctx.stroke();
     ctx.strokeStyle = 'rgba(178,58,46,.30)'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(106, 0); ctx.lineTo(106, H); ctx.stroke();
-    // fibre speckles
     const rng = mulberry(7);
     for (let i = 0; i < 340; i++) {
       const px = rng() * W, py = rng() * H;
       ctx.fillStyle = 'rgba(139,122,102,' + (0.03 + rng() * 0.06) + ')';
       ctx.fillRect(px, py, 1.6, 1.6);
     }
-    // fold crease
     const cg = ctx.createLinearGradient(0, H * 0.5 - 26, 0, H * 0.5 + 26);
     cg.addColorStop(0, 'rgba(0,0,0,0)'); cg.addColorStop(.5, 'rgba(90,70,40,.055)'); cg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = cg; ctx.fillRect(0, H * 0.5 - 26, W, 52);
   }
 
-  /* =============================================================
-     1) TORN-PAPER SLIP
-     ============================================================= */
   S.renderSlip = function (canvas, d) {
     const W = 900;
     const P = 46;
@@ -3193,7 +2972,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const rng = mulberry(d.seed || 42);
     const L = 116, R = W - 46;          // content zone (right of the red margin)
 
-    // shadow + paper
     ctx.save();
     ctx.shadowColor = 'rgba(70,48,22,.35)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
     tornPath(ctx, W, H, rng);
@@ -3205,7 +2983,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     ctx.clip();
     paperBg(ctx, W, H);
 
-    // ------- header -------
     let y = 54;
     drawTractor(ctx, L, y - 26, 82, GREEN);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -3221,7 +2998,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     ctx.fillText('क्रमांक: ' + (d.serial || '—'), R, y + 12);
     ctx.fillText('दिनांक: ' + (d.date || ''), R, y + 30);
 
-    // title strip
     y += 56;
     const tg = ctx.createLinearGradient(L, 0, R, 0);
     tg.addColorStop(0, 'rgba(138,90,43,.16)'); tg.addColorStop(1, 'rgba(216,164,65,.16)');
@@ -3234,7 +3010,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
     y += 46 + 24;
 
-    // ------- rows -------
     const labelX = L + 14, valueX = R;
     rows.forEach((r) => {
       ctx.strokeStyle = 'rgba(139,122,102,.45)'; ctx.lineWidth = 1.4;
@@ -3255,7 +3030,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       y += 46;
     });
 
-    // ------- summary box -------
     y += 8;
     ctx.strokeStyle = 'rgba(178,58,46,.45)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
@@ -3282,7 +3056,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
     y += 100;
 
-    // ------- signatures -------
     const sy = y;
     ctx.strokeStyle = 'rgba(43,33,25,.55)'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(L, sy + 34); ctx.lineTo(L + 250, sy + 34); ctx.stroke();
@@ -3292,7 +3065,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     ctx.textAlign = 'right';
     ctx.fillText('हस्ताक्षर — मालिक (संजय यादव)', R, sy + 56);
 
-    // ------- round stamp (between the two signature blocks) -------
     ctx.save();
     ctx.translate(W / 2, sy + 22);
     ctx.rotate(-0.2);
@@ -3305,13 +3077,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     ctx.fillText('हस्ता', 0, -5); ctx.fillText('क्षरित', 0, 14);
     ctx.restore();
 
-    // ------- footer -------
     ctx.textAlign = 'center'; font(ctx, '600', 12); ctx.fillStyle = INK3;
     ctx.fillText('यह फर्दा डायरी से जुड़ा हुआ सबूत है · समय ' + (d.time || ''), W / 2, H - 18);
 
     ctx.restore();  // end clip
 
-    // torn edge fibres
     ctx.save();
     ctx.globalAlpha = .5;
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2;
@@ -3323,9 +3093,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return canvas;
   };
 
-  /* =============================================================
-     2) FULL LEDGER PAGE (image)
-     ============================================================= */
   S.renderLedgerImage = function (canvas, d) {
     const W = 1400;
     const P = 44;
@@ -3376,7 +3143,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     ctx.fillText('प्रिंट तारीख: ' + (d.printDate || ''), w - 44, y + 20);
 
     y += 54;
-    // farmer info block
     ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(44, y, w - 88, 96);
     ctx.strokeStyle = 'rgba(122,84,43,.3)'; ctx.lineWidth = 1.4; ctx.strokeRect(44, y, w - 88, 96);
     ctx.textAlign = 'left';
@@ -3389,7 +3155,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     ctx.fillText('कुल खेती रकबा: ' + (d.area || '0') + ' एकड़  ·  कुल काम: ' + (d.count || 0) +
       ' बार  ·  कुल दिन: ' + (d.days || 0), 62, y + 84);
 
-    // right side totals
     const tot = [
       ['कुल बिल', TW.money(d.billed || 0), EARTH],
       ['जमा हुआ', TW.money(d.paid || 0), GREEN],
@@ -3403,7 +3168,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
     y += 112;
 
-    // opening balance box
     if (d.opening && d.opening.total > 0) {
       ctx.fillStyle = 'rgba(178,58,46,.12)'; ctx.fillRect(44, y, w - 88, 46);
       ctx.strokeStyle = 'rgba(178,58,46,.5)'; ctx.lineWidth = 1.6; ctx.strokeRect(44, y, w - 88, 46);
@@ -3414,7 +3178,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       y += 60;
     }
 
-    // ------- table -------
     const cols = [
       { k: '#', w: 54, a: 'left' },
       { k: 'तारीख', w: 108, a: 'left' },
@@ -3433,7 +3196,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     let acc = 44;
     cols.forEach((c) => { c.W = c.w * scale; xs.push(acc); acc += c.W; });
 
-    // head
     ctx.fillStyle = 'rgba(138,90,43,.14)'; ctx.fillRect(44, y, w - 88, headH);
     ctx.strokeStyle = 'rgba(122,84,43,.4)'; ctx.lineWidth = 1.2;
     ctx.strokeRect(44, y, w - 88, headH);
@@ -3466,7 +3228,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
     y += entries.length * rowH;
 
-    // total row
     ctx.fillStyle = 'rgba(216,164,65,.22)'; ctx.fillRect(44, y, w - 88, rowH);
     ctx.strokeStyle = 'rgba(122,84,43,.5)'; ctx.lineWidth = 1.4; ctx.strokeRect(44, y, w - 88, rowH);
     const totVals = ['', 'कुल', '', '', '', '', '', TW.money(d.billed || 0), TW.money(d.paid || 0), TW.money(d.pending || 0)];
@@ -3479,7 +3240,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
     y += rowH + 26;
 
-    // crop segregation
     if (d.crops && d.crops.length) {
       ctx.textAlign = 'left'; font(ctx, '700', 16, true); ctx.fillStyle = GREEN;
       ctx.fillText('फसल-वार अलग हिसाब (किसी भी फसल का पैसा दूसरे में मिलाया नहीं गया)', 44, y);
@@ -3500,7 +3260,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       y += 104;
     }
 
-    // signatures
     const sy = H - 152;
     ctx.strokeStyle = 'rgba(43,33,25,.55)'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(44, sy + 52); ctx.lineTo(340, sy + 52); ctx.stroke();
@@ -3526,7 +3285,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return canvas;
   };
 
-  /* ---------- download helper ---------- */
   S.download = function (canvas, filename) {
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
@@ -3536,10 +3294,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/voice.js ===== */
-/* =============================================================
-   TRACTOR WALA — Voice engine
-   Fast Hindi/local speech recognition + live field parser
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const V = (TW.voice = {});
@@ -3551,9 +3305,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   let finalText = '', lastError = null;
   let handlers = {};
 
-  /* ---------------------------------------------------------
-     recognition control
-     --------------------------------------------------------- */
   V.start = function (opts) {
     handlers = opts || {};
     if (!V.supported) {
@@ -3619,9 +3370,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     };
   }
 
-  /* ---------------------------------------------------------
-     Hindi number words
-     --------------------------------------------------------- */
   const NUM = {
     'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'छ': 6, 'सात': 7, 'आठ': 8,
     'नौ': 9, 'दस': 10, 'ग्यारह': 11, 'बारह': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'पन्दह': 15,
@@ -3691,7 +3439,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
     return { value: total + last, next: j, saw };
   }
-  /* read a contiguous run of number words tokens[start..end] */
   function numRun(tok, start, end) {
     let total = 0, last = 0, saw = false;
     for (let i = start; i <= end; i++) {
@@ -3708,7 +3455,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
     return { value: total + last, saw };
   }
-  /* number right before index idx (handles “पाँच सौ”, “सौ”, “दस”) */
   function findNumberBefore(tok, idx) {
     let s = idx - 1;
     if (s < 0) return null;
@@ -3725,7 +3471,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const r = numRun(tok, s, idx - 1);
     return r.saw ? r.value : null;
   }
-  /* number right after index idx (skips filler words like “प्रति”, “रुपया”) */
   function findNumberAfter(tok, idx) {
     const FILL = ['प्रति', 'का', 'की', 'के', 'रुपया', 'रुपये', 'रूपये', 'रुपए', 'रूप', 'भाव', 'दर'];
     let j = idx + 1;
@@ -3735,33 +3480,26 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return r.saw ? r.value : null;
   }
 
-  /* ---------------------------------------------------------
-     parse spoken Hindi into structured work-slip fields
-     --------------------------------------------------------- */
   V.parse = function (text) {
     const raw = norm(text);
     const low = raw.toLowerCase();
     const tok = raw.split(' ').filter(Boolean);
     const out = { raw, tokens: tok, farmerName: '', fieldName: '', crop: '', implId: '', unit: '', qty: null, rate: null, paid: null, mode: '', note: '' };
 
-    // ---- command routing ----
     if (/^(खाता खोलो|खाता देखो|प्रोफाइल)/.test(low)) { out.cmd = 'open-profile'; }
     else if (/डायरी/.test(low)) { out.cmd = 'diary'; }
     else if (/हिसाब|पीएल/.test(low)) { out.cmd = 'hisab'; }
     else if (/नया काम|एंट्री/.test(low)) { out.cmd = 'new'; }
 
-    // ---- crops ----
     for (const w of tok) {
       const c = CROP_WORDS[w] || CROP_WORDS[w.replace(/[ँं]/g, '')];
       if (c) { out.crop = c; break; }
     }
-    // ---- implement ----
     for (let i = 0; i < tok.length; i++) {
       const key = tok[i] + ' ' + (tok[i + 1] || '');
       if (IMPL_WORDS[key]) { out.implId = IMPL_WORDS[key]; break; }
       if (IMPL_WORDS[tok[i]]) { out.implId = IMPL_WORDS[tok[i]]; break; }
     }
-    // ---- unit + qty ----
     for (let i = 0; i < tok.length; i++) {
       const t = tok[i].replace(/[ँं]/g, '');
       if (t === 'टोला' || t === 'खेत') continue;
@@ -3772,13 +3510,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         out.unit = u;
       }
     }
-    // ---- rate ("दर 500 रुपया" / "500 रुपया") ----
     const rateIdx = tok.findIndex((w) => w === 'दर' || w === 'रेट' || w === 'भाव' || w === 'rate');
     if (rateIdx >= 0) {
       const r1 = findNumberAfter(tok, rateIdx);
       if (r1 != null) out.rate = r1;
       else {
-        // "दर नगद दो सौ" → number after the payment word is the rate
         const nxt = (tok[rateIdx + 1] || '').toLowerCase();
         if (PAY_CASH.concat(PAY_UPI).indexOf(nxt) >= 0) {
           const r2 = findNumberAfter(tok, rateIdx + 1);
@@ -3790,7 +3526,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const rupIdx = tok.findIndex((w) => ['रुपया', 'रुपये', 'रूपये', 'रुपए', 'रूप', 'रुपए'].indexOf(w) >= 0);
       if (rupIdx >= 0) out.rate = findNumberBefore(tok, rupIdx);
     }
-    // ---- payment ----
     let payIdx = -1, payKind = '';
     PAY_PENDING.forEach((w) => { const i = tok.findIndex((t) => t === w); if (i >= 0) { payIdx = i; payKind = 'pending'; } });
     if (payIdx < 0) {
@@ -3808,7 +3543,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       else if (!out.paidFull) out.paidFull = true;   // "जमा दिया" without amount → पूरा जमा
     }
 
-    // ---- farmer name + field name ----
     const NAME_STOP = ['का', 'के', 'की', 'को', 'से', 'और', 'भाई', 'जी', 'है', 'हैं', 'को'];
     let markerIdx = -1;
     for (let i = 0; i < tok.length; i++) {
@@ -3822,7 +3556,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       if (CROP_WORDS[tok[i]] || IMPL_WORDS[tok[i]] || IMPL_WORDS[tok[i] + ' ' + (tok[i + 1] || '')] ||
         (UNIT_WORDS[w] && w !== 'खेत' && w !== 'टोला') || NUM[tok[i]] !== undefined || /^\d+$/.test(tok[i])) { stopIdx = i; break; }
     }
-    // known farmer match (longest wins)
     let matched = '';
     const farmers = (TW.db && TW.db.farmers) ? TW.db.farmers : [];
     farmers.forEach((f) => {
@@ -3876,9 +3609,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
   V.cleanName = cleanName;
 
-  /* ---------------------------------------------------------
-     reminder message builder (WhatsApp voice/text)
-     --------------------------------------------------------- */
   V.reminderText = function (farmer, pending, count, seasonLabel) {
     const n = farmer.name;
     return 'नमस्कार ' + n + ' जी 🙏\n' +
@@ -3890,35 +3620,18 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/sync.js ===== */
-/* =============================================================
-   TRACTOR WALA — सिंक इंजन (दो बैकएंड, एक हिसाब)
-
-   1) SUPABASE (Postgres) — असली हिसाब
-      REST: <url>/rest/v1/tw_rows  (पुराना सादा टेबल)
-            <url>/rest/v1/tw_entries, tw_farmers, tw_payments…  (नया रिलेशनल)
-      Realtime चालू → डेटा आते ही ऐप अपने-आप ताज़ा
-
-   2) FIREBASE REALTIME DATABASE (tractor-wala-96c86)
-      REST: https://<project>-default-rtdb.firebaseio.com/<table>/<id>.json
-      एन्क्रिप्टेड ऑफ़लाइन वॉल्ट + मिरर (सादा हिसाब) + फ़ोटो
-
-   ❌ GOOGLE SHEET हटा दिया गया (26 Nov 2026) — अब सिर्फ़ ये दो बैकएंड हैं।
-
-   नियम: असली रिकॉर्ड कभी DELETE नहीं होते — सिर्फ़ append/update।
-   नमूना (demo) डेटा अलग चिह्नित रहता है और साफ़ करते समय हटता है।
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const S = (TW.sync = {});
   const LS_KEY = 'tw_sync_cfg_v2';
 
-  /* ---------------- कॉन्फ़िग ---------------- */
   const DEFAULT_CFG = {
     firebase: {
       on: true,           // डिफ़ॉल्ट रूप से जुड़ा हुआ — ऐप खुलते ही लाइव सिंक
       projectId: 'tractor-wala-96c86',
       apiKey: 'AIzaSyDAz3k1KmAACZB0jLzkx0Ay0hcj6bbORJw',   // ✅ वैलिड key (टेस्ट हो चुका है)
       dbUrl: 'https://tractor-wala-96c86-default-rtdb.firebaseio.com',
+      authDomain: 'tractor-wala-96c86.firebaseapp.com',   // Google लॉगिन के लिए (pop-up)
       email: ''            // Firebase Auth का खाता (ईमेल)
     },
     supabase: {
@@ -3933,7 +3646,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     lastPush: 0, lastPull: 0
   };
 
-  /* config.js से क्लाइंट सेटिंग — सारी key/URL एक ही जगह (root/config.js) */
   function externalCfg() {
     const c = (typeof window !== 'undefined' && window.TW_CONFIG) ? window.TW_CONFIG : {};
     const out = {};
@@ -3941,7 +3653,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       out.supabase = { url: c.supabase.url, key: c.supabase.anonKey || c.supabase.key || '' };
     }
     if (c.firebase && c.firebase.projectId) {
-      out.firebase = { projectId: c.firebase.projectId, apiKey: c.firebase.apiKey || '', dbUrl: c.firebase.dbUrl || '' };
+      out.firebase = { projectId: c.firebase.projectId, apiKey: c.firebase.apiKey || '', dbUrl: c.firebase.dbUrl || '', authDomain: c.firebase.authDomain || '' };
     }
     return out;
   }
@@ -3949,7 +3661,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     let c = null;
     try { c = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) {}
     const base = JSON.parse(JSON.stringify(DEFAULT_CFG));
-    /* क्रम: डिफ़ॉल्ट < config.js < localStorage (आपका फ़ोन का बदलाव सबसे ऊपर) */
     const ext = externalCfg();
     if (ext.firebase) base.firebase = Object.assign(base.firebase, ext.firebase);
     if (ext.supabase) base.supabase = Object.assign(base.supabase, ext.supabase);
@@ -3976,12 +3687,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.cfg = cfg; S.saveCfg = saveCfg;
 
-  /* ---------------- लॉग ---------------- */
   const LOG_MAX = 80;
   const _logSeen = {};
   function log(msg, kind) {
     S.logs = S.logs || [];
-    /* एक ही एरर बार-बार न दोहराए (लाल शोर से लगता था सब बंद है) */
     const _m = String(msg);
     if (kind === 'err' && _logSeen[_m]) { try { paintPill(); } catch (e) {} return; }
     if (kind === 'err') _logSeen[_m] = 1;
@@ -3992,7 +3701,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   S.log = log;
   S.clearLog = function () { S.logs = []; try { paintPill(); } catch (e) {} };
 
-  /* ---------------- छोटे हेल्पर ---------------- */
   const num = (v) => (TW.num ? TW.num(v) : parseFloat(v) || 0);
   const esc = (s) => (TW.esc ? TW.esc(s) : String(s == null ? '' : s));
   const label = (farmerId) => {
@@ -4013,7 +3721,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return s ? s.label : '';
   };
   const TAG = (id) => '[tw:' + id + ']';
-  /* नोट में ऐप का id टैग + नमूना-चिन्ह (ताकि नमूना साफ़ करने में पहचान आए) */
   const withTag = (r, note) => (r && r.demo ? '[demo] ' : '') + String(note || '') + ' ' + TAG(r.id);
   const untag = (note) => {
     const m = String(note || '').match(/\[tw:([^\]]+)\]/);
@@ -4022,7 +3729,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   const stripTag = (note) => String(note || '').replace(/\s*\[tw:[^\]]+\]/g, '').trim();
   const stamp = (row) => { row.updatedAt = Date.now(); return row; };
 
-  /* ---------------- टेबल नक्शा (Sheet के कॉलम नंबर के साथ) ---------------- */
   const TABLES = {
     farmers: {
       sheet: 'किसान_सूची', label: 'किसान सूची', icon: '👨‍🌾',
@@ -4084,21 +3790,14 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           farmer: label(e.farmerId), farmer_id: sheetFarmerId(e.farmerId),
           farm_name: e.fieldName || '', crop: e.crop || '', work: e.implName || '',
           unit: e.unit || '', qty: num(e.qty),
-          /* लागू दर (हाथ से दर) — ऐप जितना बिल गिनता है, शीट का फ़ॉर्मूला भी उतना ही गिने।
-             खाली होने पर शीट अपने रेट-कार्ड से दर देखता, जो गुणक के कारण अलग पड़ता था। */
           rate_manual: e.rateManual || appliedRate(e),
           cash: cash, online: online, driver: d ? d.name : '', driver_id: e.driverId || '',
           season: seasonLabel(e.seasonId),
-          /* गिने-हुए आँकड़े भी साथ भेजो ताकि वापस लाने पर हिसाब टूटे नहीं
-             (Sheet अपना हिसाब खुद निकालता है — ये सिर्फ़ Firebase मिरर के लिए) */
           bill: num(e.amount), total_paid: num(e.paid), due: num(e.amount) - num(e.paid),
           note: modeNote + withTag(e, e.note)
         });
       },
       fromRow(r) {
-        /* ड्राइवर — ID सीधे लौटे तो सही; नहीं तो नाम से खोजो
-           (पहले driver नाम लिखा जाता था पर वापस नहीं पढ़ा जाता था —
-            इसलिए सिंक के बाद एंट्री से ड्राइवर का लिंक टूट जाता था) */
         const dId = r.driver_id || (TW.driverIdByName ? TW.driverIdByName(r.driver) : '');
         return {
           id: untag(r.note) || r.id || '', seq: num(r.seq_no), date: r.date || '', time: r.time || '',
@@ -4268,7 +3967,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
         return out;
       },
-      /* कुंजी = काम|माप (नाम से, जैसे शीट में पहले से है) — VLOOKUP इसी से चलता है */
       toRow(x) {
         const work = x.work || '', unit = x.unit || '';
         return stamp({ id: work + '|' + unit, work: work, unit: unit, base_rate: num(x.base_rate),
@@ -4288,11 +3986,9 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* Sheet से पढ़ी जाने वाली गणना-वाली टेबल (सिर्फ़ GET) */
   const READ_TABLES = ['accounts', 'crop_accounts', 'season_pnl', 'salary_calc', 'checks'];
   S.TABLES = TABLES; S.READ_TABLES = READ_TABLES;
 
-  /* ---------------- स्थिति / पिल ---------------- */
   S.state = { firebase: { on: false, state: 'idle', msg: '' },
     supabase: { on: false, state: 'idle', msg: '' } };
   function paintPill() {
@@ -4314,7 +4010,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.paint = paintPill;
 
-  /* ---------------- नेटवर्क हेल्पर ---------------- */
   function fetchTimeout(ms) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
@@ -4330,7 +4025,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
       return { ok: r.ok, status: r.status, data: data, text: text };
     } catch (e) {
-      /* टाइमआउट/नेटवर्क — आज का साफ़ संदेश (नेटवर्क धीमा हो तो पता चले) */
       const msg = (e && e.name === 'AbortError')
         ? 'सर्वर ने ' + Math.round(ms / 1000) + ' सेकंड में जवाब नहीं दिया — नेटवर्क धीमा है, दोबारा कोशिश करें'
         : ('नेटवर्क गड़बड़: ' + (e && e.message ? e.message : 'कनेक्ट नहीं हो पाया'));
@@ -4338,7 +4032,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     } finally { t.done(); }
   }
 
-  /* ---------------- FIREBASE AUTH (ईमेल + पासवर्ड) ---------------- */
   const AUTH_KEY = 'tw_fb_auth_v1';
   function fbAuth() {
     try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch (e) { return null; }
@@ -4347,7 +4040,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   function fbAuthUser() { const a = fbAuth(); return a && a.email ? a.email : ''; }
   function fbAuthValid(a) { return !!(a && a.idToken && a.expiresAt && a.expiresAt > Date.now() + 20000); }
 
-  /* साइन-इन: Firebase Auth REST */
   async function fbSignIn(email, password) {
     const c = cfg().firebase;
     const key = String(c.apiKey || '').trim();
@@ -4377,7 +4069,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.fbSignIn = fbSignIn;
 
-  /* खाता बनाएँ (Sign up) — कंसोल में जाने की ज़रूरत नहीं */
   async function fbSignUp(email, password) {
     const c = cfg().firebase;
     const key = String(c.apiKey || '').trim();
@@ -4407,10 +4098,117 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   S.fbSignUp = fbSignUp;
   S.fbAuthUser = fbAuthUser;
 
-  /* ---------------- अपने-आप Firebase खाता ----------------
-     Rules बंद हैं (auth != null) — इसलिए ऐप को लॉगिन चाहिए।
-     अब मैन्युअल लॉगिन की ज़रूरत नहीं: ऐप पहली बार अपना ही खाता बना लेता है
-     (रैंडम पासवर्ड, सिर्फ़ इस फ़ोन में सेव) और आगे उसी से साइन-इन करता है। */
+  const FB_SDK_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  let fbSdkPromise = null;
+  function fbSdkLoad() {
+    if (window.firebase && window.firebase.auth) return Promise.resolve(window.firebase);
+    if (fbSdkPromise) return fbSdkPromise;
+    fbSdkPromise = new Promise(function (resolve, reject) {
+      var files = ['firebase-app-compat.js', 'firebase-auth-compat.js'];
+      var i = 0;
+      function next() {
+        if (i >= files.length) {
+          if (window.firebase && window.firebase.auth) return resolve(window.firebase);
+          return reject(new Error('Firebase लाइब्रेरी लोड नहीं हुई — इंटरनेट देखें'));
+        }
+        var f = files[i++];
+        var s = document.createElement('script');
+        s.src = FB_SDK_BASE + f;
+        s.async = false;
+        s.onload = function () { setTimeout(next, 0); };
+        s.onerror = function () { fbSdkPromise = null; reject(new Error('Firebase लाइब्रेरी लोड नहीं हुई — इंटरनेट कनेक्शन देखें')); };
+        document.head.appendChild(s);
+      }
+      next();
+    });
+    return fbSdkPromise;
+  }
+
+  function fbAuthDomain() {
+    const c = cfg().firebase;
+    const d = String(c.authDomain || '').trim();
+    if (d) return d;
+    const pid = String(c.projectId || '').trim();
+    return pid ? pid + '.firebaseapp.com' : '';
+  }
+
+  async function fbGetAuth() {
+    const c = cfg().firebase;
+    if (!String(c.apiKey || '').trim()) throw new Error('Firebase API Key सेट नहीं है — सेटिंग्स → Firebase देखें');
+    if (!String(c.projectId || '').trim()) throw new Error('Firebase Project ID सेट नहीं है');
+    const fb = await fbSdkLoad();
+    try {
+      if (!fb.apps || !fb.apps.length) {
+        fb.initializeApp({ apiKey: c.apiKey, projectId: c.projectId, authDomain: fbAuthDomain() });
+      }
+    } catch (e) {
+      if (!/already exists/i.test((e && e.message) || '')) throw e;
+    }
+    return fb.auth();
+  }
+
+  function fbJwtExp(tok) {
+    try {
+      let p = String(tok || '').split('.')[1] || '';
+      p = p.replace(/-/g, '+').replace(/_/g, '/');
+      while (p.length % 4) p += '=';
+      const j = JSON.parse(atob(p));
+      return (j && j.exp) ? Number(j.exp) * 1000 : 0;
+    } catch (e) { return 0; }
+  }
+
+  function fbGoogleErrMsg(e) {
+    const code = String((e && e.code) || '');
+    const msg = String((e && e.message) || e || '');
+    const both = code + ' ' + msg;
+    if (/popup-closed-by-user|cancelled-popup-request/i.test(both)) return 'Google लॉगिन बंद कर दिया — कोई बात नहीं, दोबारा दबाएँ';
+    if (/unauthorized-domain/i.test(both)) return 'यह वेबसाइट Firebase में अनुमति-योग्य नहीं है — Firebase Console → Authentication → Settings → Authorized domains में "' + location.host + '" जोड़ें, फिर दोबारा दबाएँ';
+    if (/popup-blocked/i.test(both)) return 'पॉप-अप ब्लॉक हो गया — ब्राउज़र में पॉप-अप की अनुमति दें';
+    if (/operation-not-allowed/i.test(both)) return 'Firebase Console → Authentication → Sign-in method → Google को "Enable" करें';
+    if (/account-exists-with-different-credential/i.test(both)) return 'यह ईमेल पहले से किसी और तरीक़े से बना है — नीचे ईमेल/पासवर्ड से साइन-इन करें';
+    if (/network-request-failed/i.test(both)) return 'नेटवर्क नहीं चल रहा — इंटरनेट देखकर दोबारा दबाएँ';
+    if (/api-key-not-valid|API key not valid/i.test(both)) return 'Firebase API key ग़लत है — Project Settings → Web API Key से असली key लें';
+    if (/quota|too-many-requests/i.test(both)) return 'बहुत बार कोशिश हो गई — कुछ देर बाद दोबारा दबाएँ';
+    return 'Google लॉगिन नहीं हो पाया: ' + msg;
+  }
+
+  async function fbGoogleSignIn() {
+    const auth = await fbGetAuth();
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    let cred = null;
+    try {
+      cred = await auth.signInWithPopup(provider);
+    } catch (e) {
+      throw new Error(fbGoogleErrMsg(e));
+    }
+    const u = cred && cred.user;
+    if (!u) throw new Error('Google लॉगिन पूरा नहीं हुआ — दोबारा कोशिश करें');
+    let idToken = '';
+    try { idToken = await u.getIdToken(true); } catch (e) { idToken = ''; }
+    if (!idToken) throw new Error('Google से टोकन नहीं मिला — दोबारा कोशिश करें');
+    const email = String(u.email || '').trim();
+    const name = String(u.displayName || '').trim();
+    const exp = fbJwtExp(idToken);
+    const a = {
+      email: email,
+      idToken: idToken,
+      refreshToken: u.refreshToken || '',
+      expiresAt: exp || (Date.now() + 3600 * 1000),
+      provider: 'google',
+      name: name
+    };
+    fbAuthSave(a);
+    autoCredSave(null);            /* Google में पासवर्ड नहीं — ऑटो खाता हटा दिया */
+    try { S.saveCfg({ firebase: { email: email } }); } catch (e) {}
+    S.state.firebase = { on: true, state: 'ok', msg: '✓ Google: ' + (email || name || 'जुड़ गया') };
+    log('Google से साइन-इन हो गया ✅ (' + (email || name) + ')', 'ok');
+    paintPill();
+    return a;
+  }
+  S.fbGoogleSignIn = fbGoogleSignIn;
+  S.fbAuthProvider = function () { const a = fbAuth(); return (a && a.provider) ? a.provider : (a ? 'email' : ''); };
+
   const AUTO_KEY = 'tw_fb_auto_v2';
   function autoCred() { try { return JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (e) { return null; } }
   function autoCredSave(c) { try { c ? localStorage.setItem(AUTO_KEY, JSON.stringify(c)) : localStorage.removeItem(AUTO_KEY); } catch (e) {} }
@@ -4439,21 +4237,22 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   S.fbAutoAuth = fbAutoAuth;
   S.fbAutoEmail = function () { const a = autoCred(); return a && a.email ? a.email : ''; };
   S.fbSignOut = function () {
+    const wasGoogle = S.fbAuthProvider() === 'google';
     fbAuthSave(null);
     S.state.firebase = { on: true, state: 'busy', msg: 'फिर से जुड़ रहा है…' }; paintPill();
-    /* साइन-आउट के बाद भी डेटा सेव होता रहे — इसी फ़ोन के खाते से अपने-आप लॉगिन */
     setTimeout(async () => {
-      try { await fbAutoAuth(); log('Firebase से फिर से जुड़ गया ✅ — सेव जारी', 'ok'); }
+      try {
+        await fbAutoAuth();
+        log(wasGoogle ? 'Google हटा दिया ✅ — Firebase अपने-आप के खाते से सेव कर रहा है' : 'Firebase से फिर से जुड़ गया ✅ — सेव जारी', 'ok');
+      }
       catch (e) { log('Firebase से जुड़ नहीं पाया: ' + (e && e.message || e), 'warn'); }
       try { paintPill(); } catch (e) {}
     }, 700);
   };
 
-  /* टोकन ज़रूरत हो तो refresh */
   async function fbToken() {
     let a = fbAuth();
     if (!a) {
-      /* कोई लॉगिन नहीं — अपने-आप फिर से जुड़ जाओ (सेव कभी नहीं रुके) */
       try { await fbAutoAuth(); } catch (e) {}
       a = fbAuth();
       if (!a) return '';
@@ -4488,17 +4287,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   S.fbAuthSave = fbAuthSave;
 
 
-  /* ---------------- SUPABASE ----------------
-     सीधे REST (PostgREST) से — कोई SDK नहीं, इसलिए ऐप एक ही फ़ाइल में रहती है
-     और किसी भी होस्ट (Vercel/Netlify/GitHub Pages) पर बिना build के चलती है। */
   const SB_TOKEN_KEY = 'tw_sb_session_v1';
   function sbCfg() { return cfg().supabase || {}; }
-  /* परिवार लॉगिन वाला अपना JWT (नहीं तो publishable key) */
   function sbUserToken() {
     return (TW.auth && TW.auth.tokenSync) ? (TW.auth.tokenSync() || '') : '';
   }
   function sbHeaders(c, extra) {
-    /* परिवार लॉगिन (private mode) हो तो आपके अपने JWT से जाए — RLS तभी पहचान लेता है */
     const tok = sbUserToken();
     const h = Object.assign({
       apikey: c.key || '',
@@ -4507,7 +4301,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }, extra || {});
     return h;
   }
-  /* Supabase का एरर हमारी भाषा में — सबसे आम: 42501 = GRANT नहीं है */
   function sbErrMsg(status, j) {
     const raw = (j && (j.message || j.hint || j.error)) || ('HTTP ' + status);
     if (status === 404) return 'सर्वर पर यह टेबल/व्यू नहीं मिली — नया schema.sql एक बार चलाएँ'
@@ -4517,9 +4310,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (status === 409) return 'Supabase में एक ही ID दो बार जा रहा है — दोबारा सेव करें';
     return raw;
   }
-  /* अनाम (anonymous) लॉगिन — चालू हो तो उपयोग होता है, नहीं तो publishable key से चलता है
-     ध्यान दें: प्रोजेक्ट में anonymous sign-in बंद है (422) — इसलिए एक बार कोशिश करके
-     याद रख लेते हैं, फिर कभी नहीं कोशिश करते (हर लोड पर एक फेलिंग रिक्वेस्ट नहीं) */
   const SB_NOANON_KEY = 'tw_sb_noanon_v1';
   let sbNoAnon = null;
   async function sbSession(c) {
@@ -4527,7 +4317,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const saved = JSON.parse(localStorage.getItem(SB_TOKEN_KEY) || 'null');
       if (saved && saved.token && saved.exp && saved.exp > Date.now() + 60000) return saved.token;
     } catch (e) {}
-    /* पहले ही पता है कि anonymous बंद है → सीधे publishable key से चलो */
     if (sbNoAnon === null) {
       try {
         const raw = Number(localStorage.getItem(SB_NOANON_KEY) || 0);
@@ -4555,19 +4344,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return '';
   }
   async function sbAuthHeaders(c) {
-    /* पहले publishable key से चलो — हर कॉल पर एक अनावश्यक लॉगिन कॉल न हो.
-       अगर कहीं 401/403 मिले तो तब anonymous session बनाकर दोबारा कोशिश होगी
-       (सिर्फ़ तब, जब project में RLS के लिए लॉगिन ज़रूरी हो) */
     const h = sbHeaders(c);
-    /* ⚠️ निजी मोड: परिवार लॉगिन है तो उसका JWT ही रहना चाहिए। पहले यहाँ
-       पुराना anonymous session टोकन उस JWT को ओवरराइट कर देता था — RLS
-       फिर "गैर-सदस्य" समझकर खाली हिसाब दिखाता था (ऐप खाली दिखता)। */
     if (sbUserToken()) return h;
     const tok = await sbTokenOnly(c);
     if (tok) h.Authorization = 'Bearer ' + tok;
     return h;
   }
-  /* सिर्फ़ पहले से बना हुआ anonymous session (नया नहीं बनाता) */
   async function sbTokenOnly(c) {
     try {
       const saved = JSON.parse(localStorage.getItem(SB_TOKEN_KEY) || 'null');
@@ -4575,11 +4357,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     } catch (e) {}
     return '';
   }
-  /* 401/403 आने पर एक बार anonymous session बनाकर कोशिश करो */
   async function sbAuthHeadersRetry(c) {
     const h = sbHeaders(c);
-    /* परिवार लॉगिन है → टोकन expire हुआ हो तो refresh करके दोबारा भेजो,
-       anonymous session कभी नहीं (वह RLS में member को बाहर वाला समझेगा) */
     if (TW.auth && TW.auth.user && TW.auth.user()) {
       const fresh = (TW.auth.token) ? await TW.auth.token() : null;
       if (fresh) h.Authorization = 'Bearer ' + fresh;
@@ -4589,8 +4368,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (tok) h.Authorization = 'Bearer ' + tok;
     return h;
   }
-  /* Supabase कॉल — 401/403 आए तो ही anonymous session बनाकर दोबारा कोशिश
-     (सामान्य रास्ते में एक भी अनावश्यक लॉगिन कॉल नहीं) */
   async function sbFetch(c, url, opts) {
     const o = opts || {};
     const h1 = await sbAuthHeaders(c);
@@ -4606,7 +4383,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return r;
   }
 
-  /* पंक्तियाँ लिखो (एक ही कॉल में सब) */
   async function sbUpsert(c, table, rows) {
     if (!rows.length) return { ok: 0 };
     const v = Date.now();
@@ -4626,7 +4402,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
     return { ok: body.length };
   }
-  /* पंक्तियाँ पढ़ो */
   async function sbRead(c, table) {
     const url = c.url + '/rest/v1/' + c.table + '?select=data&tbl=eq.' + encodeURIComponent(table);
     const r = await sbFetch(c, url, {});
@@ -4640,8 +4415,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.sbRead = sbRead;
 
-  /* सारी टेबल एक ही रिक्वेस्ट में पढ़ो (पहले हर टेबल के लिए अलग कॉल → 10 कॉल हर पुल में)
-     अब 1 कॉल — तेज़, कम डेटा, कम बैटरी */
   async function sbReadAll(c) {
     const url = c.url + '/rest/v1/' + c.table + '?select=data,tbl';
     const r = await sbFetch(c, url, {});
@@ -4658,7 +4431,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return byTbl;
   }
   S.sbReadAll = sbReadAll;
-  /* सेटिंग (key/value) — जैसे एंट्री पन्ने का PIN */
   async function sbSetSetting(key, value) {
     const c = cfg().supabase;
     if (!c || !c.url || !c.key) throw new Error('Supabase बंद है');
@@ -4686,13 +4458,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return (arr && arr.length) ? arr[0].value : null;
   }
   S.sbSetSetting = sbSetSetting; S.sbGetSetting = sbGetSetting;
-  /* SHA-256 (ब्राउज़र में) — PIN को साफ़ नहीं, सिर्फ़ hash करके रखने के लिए */
   async function sha256hex(text) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   }
   S.sha256hex = sha256hex;
-  /* Postgres का व्यू पढ़ो (v_farmer_balance, v_evening_tally, v_season_pnl…) — server से गिना हिसाब */
   async function sbView(view, params) {
     const c = cfg().supabase;
     if (!c || !c.url || !c.key) throw new Error('Supabase बंद है');
@@ -4709,13 +4479,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.sbView = sbView;
 
-  /* =========================================================
-     सर्वर की सेहत (health) — "7 दिन बाद डेटा हटा देता है" की जाँच
-     Supabase का फ्री प्रोजेक्ट 7 दिन की रुकत के बाद पॉज़ हो जाता है।
-     हमारा रात का pg_cron (tw-nightly-ledger) रोज़ डेटाबेस में एक पंक्ति
-     लिखता है → रोज़ गतिविधि → प्रोजेक्ट कभी पॉज़ नहीं होगा।
-     यह फ़ंक्शन बताता है कि आख़िरी गतिविधि कब हुई और ख़तरा कितना है।
-     ========================================================= */
   const SB_HEALTH_KEY = 'tw_sb_health_v1';
   function sbHealthStore(h) {
     try { localStorage.setItem(SB_HEALTH_KEY, JSON.stringify({ h: h, at: Date.now() })); } catch (e) {}
@@ -4728,7 +4491,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     } catch (e) {}
     return null;
   }
-  /* Supabase पॉज़ होने पर क्या एरर आता है */
   function sbIsPaused(status, raw) {
     const t = String(raw || '');
     if (/paus|suspend|hibernat|restoring|provision/i.test(t)) return true;
@@ -4742,7 +4504,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
     const t0 = Date.now();
     try {
-      /* एक ही सस्ता GET — tw_sync_log में आख़िरी गतिविधि + हार्टबीट */
       const url = c.url + '/rest/v1/tw_sync_log?select=created_at,note,tbl&order=created_at.desc&limit=1';
       const r = await sbFetch(c, url, {});
       const ms = Date.now() - t0;
@@ -4784,13 +4545,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   S.sbHealthCached = sbHealthCached;
   S.sbHealthStore = sbHealthStore;
 
-  /* =========================================================
-     ऐप-साइड हार्टबीट — 7-दिन पॉज़ का दूसरा क़िला
-     रात का क्रॉन (server पर) रोज़ जागाता है। यह काम ख़ुद ऐप करता है:
-     जब भी ऐप खुलेगा, कम से कम 6 घंटे में एक छोटी पंक्ति tw_settings
-     में लिख देगा → डेटाबेस में गतिविधि → प्रोजेक्ट कभी पॉज़ नहीं होगा।
-     ख़र्च: 6 घंटे में सिर्फ़ 1 छोटा रिक्वेस्ट।
-     ========================================================= */
   const SB_HB_KEY = 'tw_sb_hb_v1';
   const SB_HB_EVERY = 6 * 3600 * 1000;      /* 6 घंटे */
   async function sbHeartbeat(force) {
@@ -4808,7 +4562,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   }
   S.sbHeartbeat = sbHeartbeat;
-  /* ख़तरे का इंतज़ार — 4 दिन से ज़्यादा खाली हो तो "warn", 6 दिन से ज़्यादा हो तो "danger" */
   S.sbPauseRisk = function (days) {
     if (days == null) return { key: 'unknown', label: 'पता नहीं', cls: 'gray' };
     if (days >= 6) return { key: 'danger', label: 'ख़तरा — प्रोजेक्ट पॉज़ हो सकता है', cls: 'red' };
@@ -4816,13 +4569,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return { key: 'ok', label: 'सुरक्षित — रोज़ हार्टबीट चल रहा है', cls: 'green' };
   };
 
-  /* ---------------- FIREBASE ---------------- */
   const fbUrl = (c, path) => (c.dbUrl || ('https://' + c.projectId + '-default-rtdb.firebaseio.com')).replace(/\/$/, '') + '/' + path;
-  /* ---------------- सुरक्षित वॉल्ट ----------------
-     Firebase के नियम सिर्फ़ "लॉगिन ज़रूरी" हैं — यानी कोई भी लॉग-इन वाला
-     दूसरा खाता आपका डेटा पढ़ सकता है। नियम आपके कंसोल से बदलने होते हैं,
-     इसलिए ऐप खुद डेटा को एन्क्रिप्ट करके रखता है (AES-GCM) और अपना
-     अलग-अलग रास्ता (वॉल्ट) बनाता है। कुंजी सिर्फ़ इस फ़ोन में रहती है। */
   const VAULT_KEY = 'tw_vault_v1';
   function vault() {
     try {
@@ -4844,7 +4591,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   S.vaultId = function () { return vault().id; };
   S.vaultKey = function () { return vault().key; };
 
-  /* सिंक कोड डालो (नया फ़ोन / नया होस्ट — Vercel/Netlify) — यही डेटा ला देगा */
   S.setVaultCode = function (code) {
     const raw = String(code || '').trim();
     if (!raw) throw new Error('सिंक कोड खाली है');
@@ -4858,7 +4604,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     S.state.firebase = { on: true, state: 'busy', msg: 'नया वॉल्ट लग रहा है…' };
     return { id: id, key: key };
   };
-  /* URL से सिंक कोड: index.html?sync=<code>  (नए होस्ट पर डेटा लाने का सबसे आसान तरीक़ा) */
   S.applyUrlSync = function () {
     try {
       const q = new URLSearchParams(location.search);
@@ -4870,7 +4615,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     } catch (e) { return false; }
   };
 
-  /* base64 <-> bytes (IV सिफ़र के लिए) */
   function b64e(buf) {
     const b = new Uint8Array(buf); let s = '';
     for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
@@ -4881,7 +4625,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
     return b;
   }
-  /* hex कुंजी -> bytes (32 बाइट = 256 बिट) */
   function hexBytes(hex) {
     const h = String(hex || '');
     const b = new Uint8Array(Math.floor(h.length / 2));
@@ -4892,7 +4635,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const v = vault();
     return crypto.subtle.importKey('raw', hexBytes(v.key), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
   }
-  /* टेक्स्ट एन्क्रिप्ट/डिक्रिप्ट — WebCrypto नहीं हो तो सादा पाठ (सुरक्षित फ़ॉलबैक) */
   async function encText(txt) {
     try {
       if (!window.crypto || !crypto.subtle) return 'PLAIN:' + txt;
@@ -4915,7 +4657,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.encText = encText; S.decText = decText;
 
-  /* Firebase से पूछो — 401 आए तो अपने-आप फिर से जुड़कर एक बार फिर कोशिश */
   async function fbJSON(c, path, opts) {
     let r = await httpJSON(await fbUrlAuth(c, path), opts);
     if (r && (r.status === 401 || r.status === 403)) {
@@ -4926,14 +4667,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return r;
   }
 
-  /* auth टोकन जोड़ो (Rules बंद होने पर ज़रूरी) */
   async function fbUrlAuth(c, path) {
     const tok = await fbToken();
     const sep = path.indexOf('?') >= 0 ? '&' : '?';
     return fbUrl(c, path) + (tok ? sep + 'auth=' + encodeURIComponent(tok) : '');
   }
 
-  /* Rules में अक्सर root की नहीं, टेबल-वार अनुमति होती है — इसलिए टेबल टेस्ट करते हैं */
   const FB_PROBES = ['settings', 'rate_card', 'diary', 'farmers', 'payments', 'expenses'];
   let fbProbeOk = '';      /* जो टेबल चली उसका नाम कैश (हर बार 6 टेबल टेस्ट नहीं) */
   async function fbPing() {
@@ -4958,7 +4697,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
     return 'Firebase ' + r.status + (r.text ? ' — ' + String(r.text).slice(0, 120) : '');
   }
-  /* लागू दर = बिल ÷ मात्रा (ताकि शीट का "इस बार का बिल" बिल्कुल वही निकले जो ऐप ने गिना) */
   function appliedRate(e) {
     const q = num(e.qty);
     if (!q) return e.rateManual ? num(e.rateManual) : '';
@@ -4967,17 +4705,9 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return Math.round(r * 100) / 100;
   }
 
-  /* ---------------- Firebase structure ----------------
-     vaults/<vaultId>/
-        manifest.json   ← structure की सूची (कौन-सी टेबल, क्या फ़ील्ड, कब अपडेट)
-        <table>         ← एन्क्रिप्टेड पंक्तियाँ  {e:'ENC:...'}
-        mirror/<table>  ← सादा हिसाब (रिपोर्ट/छपाई के लिए)
-        _meta           ← बदलाव का संकेत
-     -------------------------------------------------- */
   const MIRROR_TABLES = ['farmers', 'diary', 'payments', 'expenses', 'drivers',
     'attendance', 'salary_payments', 'bookings', 'evening', 'rate_card', 'settings', 'opening'];
 
-  /* मिरर: शीट-स्क्रिप्ट के लिए सादा हिसाब (कुंजी यहीं डाली जाती है — वैसे भी शीट में वही खुला है) */
   async function fbWriteMirror(c, table, def, rows) {
     const mir = {};
     let n = 0;
@@ -4995,7 +4725,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
   }
 
-  /* मैनिफ़ेस्ट — structure की साफ़ सूची (नया फ़ोन/होस्ट खुद समझ सके) */
   async function fbWriteManifest(c) {
     const m = {
       app: 'TRACTOR WALA', version: '2.2', id: vault().id,
@@ -5026,20 +4755,14 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.fbWriteManifest = fbWriteManifest;
 
-  /* एक ही PATCH — सारी पंक्तियाँ एक बार में (id के हिसाब से merge, कुछ भी मिटता नहीं) */
-  /* Firebase कुंजी में . $ # [ ] / नहीं चलते — रेट कार्ड जैसे नाम ("कल्ची / खेताई")
-     इसलिए हर स्लैश को '-' बना देते हैं (पंक्ति का असली id उसके अंदर रहता है) */
   function fbSafeKey(s, fb) {
     const k = String(s == null ? '' : s).replace(/[.$#\[\]\/]/g, '-').trim();
     return k || ('r' + (fb || Math.random().toString(36).slice(2, 9)));
   }
 
-  /* Firebase पाथ — हर डिवाइस का अपना वॉल्ट: vaults/<वॉल्ट-आईडी>/<टेबल> */
   function fbPath(path) { return 'vaults/' + vault().id + '/' + path; }
-  /* वॉल्ट का रूट — सारी टेबल एक ही रिक्वेस्ट में (पहले हर टेबल अलग = 11 कॉल) */
   function fbVaultRoot() { return 'vaults/' + vault().id; }
 
-  /* सारा वॉल्ट एक ही कॉल में पढ़ो → टेबल के हिसाब से बाँटो */
   async function fbPullAll() {
     const c = cfg().firebase;
     const r = await fbJSON(c, fbVaultRoot() + '.json', { timeout: 20000 });
@@ -5070,7 +4793,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     let i = 0;
     for (const row of rows) {
       const key = fbSafeKey(row.id, i++);
-      /* हर पंक्ति एन्क्रिप्ट — DB में सिर्फ़ सिफ़र टेक्स्ट दिखेगा */
       body[key] = { e: await encText(JSON.stringify(row)) };
     }
     const r = await fbJSON(c, fbPath(table) + '.json', {
@@ -5106,7 +4828,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
   S.fbDelete = fbDelete;
 
-  /* ---------------- PUSH ---------------- */
   const pushed = {};                       // table → { rowId : hash }
   function hashOf(s) {
     let h = 0; const str = String(s);
@@ -5119,7 +4840,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return hashOf(JSON.stringify(o));
   }
 
-  /* हर टेबल का हल्का "फ़िंगरप्रिंट" — बदला है या नहीं (पंक्तियाँ + सबसे नया बदलाव) */
   const sigFb = {}, sigSb = {};   /* हर बैकएंड के लिए अलग फ़िंगरप्रिंट */
   function tableSig(t) {
     const def = TABLES[t]; if (!def) return '';
@@ -5133,8 +4853,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return rows.length + '|' + newest;
   }
 
-  /* पुश का पेलोड बनाओ — हर पंक्ति के साथ उसका असली "बदला गया" समय (updatedAt)
-     तभी दूसरा फ़ोन तय कर पाता है कि उसकी कॉपी पुरानी है या नहीं */
   function buildPayload(def, rows) {
     return rows.map((r) => {
       const p = def.toRow(r);
@@ -5149,11 +4867,9 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const doFb = c.firebase.on;
     const doSb0 = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
     if (!doFb && !doSb0) { log('कोई बैकएंड जुड़ा नहीं है', 'warn'); return { ok: false }; }
-    /* Firebase — लॉगिन अपने आप (खाता पहली बार खुद बन जाता है) */
     if (doFb && !fbAuthUser()) {
       try { await fbAutoAuth(); } catch (e) {}
     }
-    /* पहली बार सब जाता है (फ़िंगरप्रिंट खाली = बदला हुआ), उसके बाद सिर्फ़ जो बदला है */
     const allTables = Object.keys(TABLES);
     let tables = only ? [only] : allTables;
     if (!only) {
@@ -5176,7 +4892,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       let rows = [];
       try { rows = def.local() || []; } catch (e) { continue; }
       let payload = buildPayload(def, rows);
-      /* नमूना डेटा सर्वर पर नहीं जाएगा (जब तक आप खुद टॉगल न खोलें) */
       if (!cfg().includeDemo) {
         const ids = {};
         rows.forEach((r) => { if (r && r.demo) ids[r.id] = 1; });
@@ -5185,7 +4900,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       if (!payload.length) continue;
       pushed[t] = pushed[t] || {};
 
-      /* ---- Firebase ---- */
       if (doFb) {
         S.state.firebase.state = 'busy'; paintPill();
         try {
@@ -5194,7 +4908,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           if (r.bad.length) res.firebase.err = r.bad.join(', ');
           sigFb[t] = tableSig(t);            /* लिखा गया → अब बदला हुआ नहीं */
           S.state.firebase = { on: true, state: 'ok', msg: '✓ ' + r.ok + ' पंक्ति' };
-          /* शीट-स्क्रिप्ट के लिए सादा मिरर — शीट खुलते ही अपने-आप भर जाए */
           try { await fbWriteMirror(c.firebase, t, def, rows); } catch (e) {}
         } catch (e) {
           res.firebase.err = e.message; S.state.firebase = { on: true, state: 'err', msg: e.message };
@@ -5203,7 +4916,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         paintPill();
       }
 
-      /* ---- Supabase ---- */
       if (doSb) {
         S.state.supabase.state = 'busy'; paintPill();
         try {
@@ -5223,7 +4935,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       }
 
     }
-    /* बदलाव-संकेत (meta) — दूसरे फ़ोन/लैप्टॉप को पता चल जाए कि कुछ बदला है */
     if (doFb && res.firebase.ok) {
       try {
         await fbJSON(c.firebase, fbPath('_meta') + '.json', {
@@ -5233,7 +4944,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       } catch (e) {}
     }
-    /* structure की सूची (manifest) — नया होस्ट/फ़ोन खुद समझ सके */
     if (doFb && res.firebase.ok) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
     saveCfg({ lastPush: Date.now() });
     const any = res.firebase.ok + (res.supabase ? res.supabase.ok : 0);
@@ -5245,12 +4955,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.push = push;
 
-  /* ---------------- PULL ---------------- */
   function mergeTable(t, rows) {
     const def = TABLES[t]; if (!def) return 0;
     let changed = 0;
 
-    /* रेट कार्ड — ऐप के रेट सीधे बदलें */
     if (t === 'rate_card') {
       (TW.IMPLEMENTS || []).forEach((im) => {
         rows.forEach((r) => {
@@ -5267,7 +4975,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       return changed;
     }
 
-    /* सेटिंग्स — मालिक का नाम / क्षेत्र / गुणक */
     if (t === 'settings') {
       const r = rows[0]; if (!r) return 0;
       if (r.owner && TW.db.settings.owner !== r.owner) { TW.db.settings.owner = r.owner; changed++; }
@@ -5282,15 +4989,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const byId = {};
     local.forEach((r) => { byId[r.id] = r; });
     rows.forEach((rw) => {
-      /* नमूना/टेस्ट डेटा (demo=true) कभी लोकल बही में नहीं आए */
       if (rw && rw.demo) return;
       const obj = def.fromRow(rw); if (!obj) return;
       if (!obj.id) return;
-      /* खाली टेबल-लाइन (सिर्फ़ ID वाली) असली रिकॉर्ड नहीं है */
       if (t === 'farmers' && !String(obj.name || '').trim()) return;
       let ex = byId[obj.id];
 
-      /* नाम से मिलान (ड्राइवर/हाज़िरी/पगार/बुकिंग) */
       if (!ex && obj.name) ex = local.find((x) => x.name && x.name === obj.name);
       if (!ex && t === 'attendance') {
         const nm = (stripTag(rw.note || '') || '').split(' ')[0];
@@ -5303,8 +5007,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       if (!ex && t === 'bookings') ex = local.find((x) => x.name === obj.name && x.date === obj.date);
 
       if (ex) {
-        /* ---- नया vs पुराना: लोकल नया है तो सर्वर वाला पुराना मत मारो ----
-           (बिना इसके सर्वर से आई पुरानी कॉपी नई एडिट मिटा देती थी) */
         const remoteTs = Number((rw && rw.data && rw.data.updatedAt) || (rw && rw.updatedAt) || 0);
         const localTs  = Number(ex.updatedAt || ex.createdAt || 0);
         if (remoteTs > 0 && localTs > 0 && remoteTs < localTs) {
@@ -5343,7 +5045,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
   S.mergeTable = mergeTable;   /* टेस्ट के लिए खुला */
   async function pull(only, src) {
-    /* Firebase — लॉगिन अपने आप */
     if ((!src || src === 'fb') && cfg().firebase.on && !fbAuthUser()) {
       try { await fbAutoAuth(); } catch (e) {}
     }
@@ -5367,7 +5068,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             } catch (e2) { denied.push(t); }
           }
         } else {
-          /* सारा वॉल्ट एक ही कॉल में (11 अलग कॉल की जगह 1) */
           try {
             const byTbl = await fbPullAll();
             for (const t of tables) {
@@ -5376,7 +5076,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
               changed += mergeTable(t, rows);
             }
           } catch (e2) {
-            /* पूरा वॉल्ट न पढ़ा जा सके तो हर टेबल अलग (पुराना तरीका — सुरक्षा जाल) */
             for (const t of tables) {
               try {
                 const rows = await fbPullTable(t);
@@ -5387,7 +5086,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           }
         }
         if (denied.length) {
-          /* टेबल-नामों की लंबी सूची दिखाने से बदले साफ़ संदेश (लॉग में विवरण रहता है) */
           const noAuth = !S.fbAuthUser || !S.fbAuthUser();
           S.state.firebase = { on: true, state: 'err', msg: noAuth
             ? 'लॉगिन चाहिए — नीचे बटन से साइन-इन करें'
@@ -5429,7 +5127,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       paintPill();
     }
 
-    /* सिंक के बाद ड्राइवर का लिंक नाम से वापस जोड़ो (डायरी ड्राइवर से पहले मिलती है) */
     try {
       const fixed = TW.resolveEntryDrivers ? TW.resolveEntryDrivers() : 0;
       if (fixed) changed += fixed;
@@ -5441,13 +5138,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       try { TW.app && TW.app.render && TW.app.render(); } catch (e) {}
     }
     saveCfg({ lastPull: Date.now() });
-    /* डेटाबेस में गतिविधि दर्ज़ करो — ताकि प्रोजेक्ट 7 दिन खाली न रहे (पॉज़ न हो) */
     try { await sbHeartbeat(false); } catch (e) {}
     return { ok: true, changed: changed };
   }
   S.pull = pull;
 
-  /* ---------------- नमूना डेटा हटाओ (दोनों जगह से) ---------------- */
   async function clearDemo() {
     const demoIds = {};
     Object.keys(TABLES).forEach((t) => {
@@ -5466,7 +5161,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.clearDemoRemote = clearDemo;
 
-  /* ---------------- ऑटो सिंक ---------------- */
   let autoTimer = null, pollTimer = null;
   S.stampDirty = function () {
     const c = cfg();
@@ -5479,8 +5173,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (autoTimer) clearTimeout(autoTimer);
     autoTimer = setTimeout(() => { autoTimer = null; push().catch(() => {}); }, 1200);
   };
-  /* हल्का चेक: पहले बस "क्या कुछ बदला?" देखो (1-2 छोटे रिक्वेस्ट),
-     बदला हो तभी पूरा पुल करो — इससे ऐप हल्का रहता है (रैग नहीं) */
   let lastFbMeta = 0, tickCount = 0;
   async function fbMetaV() {
     const c = cfg().firebase;
@@ -5494,7 +5186,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (!c.firebase.on && !(c.supabase && c.supabase.on)) return;
     if (typeof document !== 'undefined' && document.hidden) return;   /* फ़ोन जेब में हो तो रुको */
     tickCount++;
-    /* 7-दिन पॉज़ से बचाव — हर टिक पर (ख़ुद 6 घंटे में एक बार) डेटाबेस में गतिविधि दर्ज़ करो */
     try { await sbHeartbeat(false); } catch (e) {}
     const full = (tickCount % 5 === 0);   /* हर 50 सेकंड में एक बार पूरा पुल (सुरक्षा जाल) */
     let needFb = full;
@@ -5503,7 +5194,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         try { const v = await fbMetaV(); if (v !== lastFbMeta && v >= 0) { lastFbMeta = v; needFb = true; } } catch (e) {}
       }
     }
-    /* एक ही पुल — Firebase + Supabase दोनों साथ आ जाते हैं */
     if (needFb) await pull(null, 'fb');
   }
   S.autoTick = autoTick;
@@ -5542,7 +5232,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     } else out.firebase = 'बंद';
     return out;
   };
-  /* स्क्रिप्ट का संस्करण — 2.0 या उससे नया = नया कोड लगा है ✅ */
   function scriptIsNew(v) {
     if (!v || v === 'old') return false;
     const n = parseFloat(String(v).replace(/^v/i, ''));
@@ -5562,7 +5251,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   };
   S.remote = S.remote || {};
 
-  /* बूट पर अपने आप Firebase से जुड़ जाओ (क्लिक नहीं करना पड़ेगा) */
   (function autoConnect() {
     const c = cfg();
     if (!c.firebase.on) return;
@@ -5586,18 +5274,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/views.js ===== */
-/* =============================================================
-   TRACTOR WALA — Views part 1
-   home · diary (chronological) · new work · kisan khata
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const U = TW.ui;
   const V = (TW.views = TW.views || {});
 
-  /* ---------------------------------------------------------
-     shared bits
-     --------------------------------------------------------- */
   const head = (title, sub, actions) =>
     '<div class="page-head"><div><div class="page-title">' + title + '</div>' +
     (sub ? '<div class="page-sub">' + sub + '</div>' : '') + '</div>' +
@@ -5620,9 +5301,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }).join('');
   }
 
-  /* =============================================================
-     HOME
-     ============================================================= */
   V.home = {
     render: function () {
       const t = TW.today();
@@ -5648,7 +5326,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       html += head('नमस्कार, संजय भाई 🙏', TW.fmtDay(t) + ', ' + TW.fmtDate(t) + ' · सीजन: ' + season.label,
         '<button class="btn btn-primary" data-act="new-work">' + U.svg('plus') + 'नया काम</button>');
 
-      /* --- सेव-स्टेटस पट्टी: डेटा कहाँ-कहाँ सेव हो रहा है (साफ़ दिखे) --- */
       try {
         const st = (TW.sync && TW.sync.status) ? TW.sync.status() : null;
         if (st) {
@@ -5672,21 +5349,18 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }
       } catch (e) {}
 
-      /* --- पीक सीज़न बैनर (उत्तर बिहार: अक्टू.–नव. सबसे व्यस्त) --- */
       const mo = new Date().getMonth() + 1;
       if (mo >= 10 && mo <= 11) {
         html += '<div class="peak-banner"><span class="pb-ic">🔥</span><span><b>बुकी हुई — अक्टूबर–नवंबर!</b> ' +
           'धान की कटाई + दंवरी/थ्रेशर + रबी की बुवाई एक साथ चलती है, इसलिए काम पहले से तय कर लें और पैसे जल्दी ले लें।</span></div>';
       }
 
-      /* --- demo notice --- */
       if (TW.db.settings && TW.db.settings.demo) {
         html += '<div class="note-box" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between">' +
           '<span>👋 यह <b>नमूना डेटा</b> है — ऐप कैसे दिखता है यह देखने के लिए। असली हिसाब शुरू करें तो इसे हटा दें।</span>' +
           '<button class="btn btn-sm" data-act="clear-demo">' + U.svg('trash') + 'नमूना डेटा हटाएँ</button></div>';
       }
 
-      /* --- stat tiles --- */
       html += '<div class="grid g-4">';
       html += '<div class="stat gold"><div class="stat-k">' + U.svg('rupee') + 'आज का बिल</div><div class="stat-v" data-count="' + todayBilled + '">₹' + todayBilled.toLocaleString('en-IN') + '</div><div class="stat-d">' + todayEntries.length + ' काम आज</div></div>';
       html += '<div class="stat good"><div class="stat-k">' + U.svg('check') + 'आज जमा हुआ</div><div class="stat-v" data-count="' + todayPaid + '">₹' + todayPaid.toLocaleString('en-IN') + '</div><div class="stat-d">नगद + ऑनलाइन</div></div>';
@@ -5694,7 +5368,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       html += '<div class="stat indigo"><div class="stat-k">' + U.svg('money') + 'कुल बकाया (सब)</div><div class="stat-v" data-count="' + allPending + '">₹' + allPending.toLocaleString('en-IN') + '</div><div class="stat-d">कुल बिल ₹' + allBilled.toLocaleString('en-IN') + '</div></div>';
       html += '</div>';
 
-      /* --- quick actions --- */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('sparkle') + 'तुरंत काम</div></div><div class="row">';
       const qa = [
         ['khata', 'khata', 'किसान खाता'],
@@ -5705,7 +5378,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       qa.forEach((q) => { html += '<button class="btn btn-sm" data-act="' + q[0] + '">' + U.svg(q[1]) + q[2] + '</button>'; });
       html += '</div></div>';
 
-      /* --- charts --- */
       html += '<div class="grid g-2-1">';
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('chart') + 'सीजन के हिसाब से कमाई व खर्चा</div><div class="card-sub">3D व्यू</div></div>' +
         '<div class="chart-box"><canvas id="chSeason"></canvas></div>' +
@@ -5716,7 +5388,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<div class="chart-legend">' + crops.slice(0, 6).map((c) => '<span><i style="background:' + c.color + '"></i>' + TW.esc(c.label) + ' ' + TW.moneyShort(c.value) + '</span>').join('') + '</div></div>';
       html += '</div>';
 
-      /* --- season P&L mini --- */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('scale') + 'सीजन मुनाफ़ा और बचत — ' + TW.esc(season.label) + '</div>' +
         '<button class="btn btn-sm" data-act="hisab">पूरा हिसाब</button></div>';
       html += '<div class="grid g-4">' +
@@ -5729,7 +5400,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       html += '<div class="calc-line"><span>सीजन का असली शुद्ध बचत (जमा − खर्चा)</span><span class="big ' + (pl.net >= 0 ? 'pos' : 'neg') + '">' + TW.money(pl.net) + '</span></div>';
       html += '</div>';
 
-      /* --- today diary --- */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('diary') + 'आज की डायरी (' + todayEntries.length + ')</div>' +
         '<button class="btn btn-sm" data-act="diary">पूरी डायरी</button></div>';
       if (!todayEntries.length) {
@@ -5740,7 +5410,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       }
       html += '</div>';
 
-      /* --- pending --- */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('bell') + 'पैसे लगने वाले किसान</div>' +
         '<button class="btn btn-sm" data-act="hisab">सब देखें</button></div>';
       if (!pend.length) html += '<div class="note-box">🎉 कोई बकाया नहीं — सारे हिसाब चुक गए।</div>';
@@ -5758,7 +5427,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       }
       html += '</div>';
 
-      /* --- driver + diesel quick --- */
       html += '<div class="grid g-2">';
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('user') + 'ड्राइवर पगार (महीना)</div>' +
         '<button class="btn btn-sm" data-act="driver">ड्राइवर</button></div>' +
@@ -5801,7 +5469,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         const el = document.getElementById('cropTotal');
         if (el) U.countTo(el, TW.seasonPL(season.id).billed, { format: (v) => TW.money(v) });
       }
-      // animated counters
       root.querySelectorAll('[data-count]').forEach((el) => {
         const v = TW.num(el.dataset.count);
         U.countTo(el, v, { prefix: '₹', format: (x) => Math.round(x).toLocaleString('en-IN') });
@@ -5810,9 +5477,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* ---------------------------------------------------------
-     entry row (used in diary + home)
-     --------------------------------------------------------- */
   function entryRow(e, i, list) {
     const pend = e.amount - e.paid;
     const prev = (list && list[i - 1]) ? list[i - 1] : null;
@@ -5843,9 +5507,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   V.entryRow = entryRow;
 
-  /* =============================================================
-     DIARY — chronological audit trail
-     ============================================================= */
   V.diary = {
     render: function () {
       const q = (V.diary.q || '').trim().toLowerCase();
@@ -5860,8 +5521,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const byDay = {};
       list.forEach((e) => { (byDay[e.date] = byDay[e.date] || []).push(e); });
       const allDays = Object.keys(byDay).sort().reverse();
-      /* बहुत सारी एंट्री हो तो DOM भारी हो जाता है (रैग) — इसलिए दिन-दिन के हिसाब से
-         पेजिंग: पहले 8 दिन, फिर "और दिखाएँ" दबाने पर और */
       const PAGE = 8;
       const want = Math.max(PAGE, Number(V.diary.more) || PAGE);
       const days = allDays.slice(0, want);
@@ -5922,12 +5581,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* =============================================================
-     NEW WORK — voice first
-     ============================================================= */
   const F = { date: '', farmer: '', field: '', area: '', crop: '', implId: '', unit: '', qty: '', rate: '', paid: '', mode: 'cash', driver: '', note: '', voice: '' };
 
-  /* मिथिला की इकाइयों का असली मतलब */
   function unitHint(u) {
     if (u === 'ढाला') return 'ढाला = बोझा — बिहार की सरकारी मजदूरी की इकाई (काटी फसल के 10 में से 1 बोझा)। दंवरी/थ्रेशर की दर ₹500 प्रति ढाला।';
     if (u === 'कट्ठा') return 'उत्तर बिहार में 1 एकड़ ≈ 20–22 कट्ठा (जिले के हिसाब से बदलता है)।';
@@ -5956,7 +5611,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
 
 
-      /* form */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('edit') + 'काम का विवरण</div>' +
         '<div class="card-sub">भरा हुआ फ़ॉर्म · आप बदल भी सकते हैं</div></div>' +
         '<div class="grid g-2">' +
@@ -6008,7 +5662,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const impl = TW.IMPLEMENTS.find((i) => i.id === F.implId);
       const rates = TW.db.rates[F.implId] || impl.rates;
 
-      /* unit buttons */
       root.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => {
         F.unit = b.dataset.unit;
         const uh = document.getElementById('unitHint');
@@ -6034,7 +5687,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       g('fQty').addEventListener('input', (e) => { F.qty = e.target.value; recalc(); });
       g('fRate').addEventListener('input', (e) => { F.rate = e.target.value; recalc(); });
       g('fPaid').addEventListener('input', (e) => { F.paid = e.target.value; });
-      /* ड्राइवर न हो तो यह सिलेक्ट नहीं बनता — तो सुनने वाला भी नहीं (पहले यहीं टूटता था) */
       const fdrv = g('fDriver');
       if (fdrv) fdrv.addEventListener('change', (e) => { F.driver = e.target.value; });
       g('fNote').addEventListener('input', (e) => { F.note = e.target.value; });
@@ -6049,7 +5701,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         if (big) big.textContent = TW.money(a);
       }
 
-      /* save */
       g('btnSave').addEventListener('click', () => saveEntry(false));
       g('btnSaveSlip').addEventListener('click', () => saveEntry(true));
       g('btnResetF').addEventListener('click', () => {
@@ -6093,10 +5744,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* =============================================================
-     KISAN KHATA — list + profile
-     ============================================================= */
-  /* हर सीजन का हिसाब — एक लाइन में (खाता कार्ड के अंदर) */
   const seasonBlock = (seasons) => {
     if (!seasons.length) return '';
     return '<div class="fc-seasons">' + seasons.map((s) =>
@@ -6109,7 +5756,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   V.khata = {
     render: function () {
       const q = (V.khata.q || '').trim().toLowerCase();
-      /* ── एक नाम = एक खाता: सारे सीजन एक साथ, हर सीजन का अलग हिसाब ── */
       const groups = {};
       (TW.db.farmers || []).forEach((f) => {
         if (f.archived) return;                       /* हटाए गए — यहाँ नहीं दिखेंगे */
@@ -6164,7 +5810,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }).join('') + '</div>';
       }
 
-      /* ── ✅ पूरे हिसाब (टिक वाले) ── */
       if (complete.length) {
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('check') + '✅ पूरे हिसाब (' + complete.length + ')</div>' +
           '<div class="card-sub">जिसका हिसाब पूरा हो गया — यहाँ से हटाया भी जा सकता है</div></div>' +
@@ -6178,7 +5823,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             '</span></div>').join('') + '</div></div>';
       }
 
-      /* ── ✅ हिसाब क्लियर (बंद हुए खाते — खेत भी खाली) ── */
       const cleared = TW.clearedList ? TW.clearedList() : [];
       if (cleared.length) {
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('check') + '✅ हिसाब क्लियर (' + cleared.length + ')</div>' +
@@ -6189,7 +5833,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             '<button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button></div>').join('') + '</div></div>';
       }
 
-      /* ── हटाए गए (वापस ला सकते हैं) ── */
       if (archived.length) {
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('trash') + 'हटाए गए खाते (' + archived.length + ')</div>' +
           '<div class="card-sub">डेटा सर्वर पर सुरक्षित है — यहाँ से वापस ला सकते हैं</div></div>' +
@@ -6215,13 +5858,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* ---------- profile ---------- */
   V.profile = {
     render: function (id) {
       const f = TW.farmerById(id);
       if (!f) return '<div class="view"><div class="empty"><h4>खाता नहीं मिला</h4></div></div>';
       const seasonId = V.profile.season || 'all';
-      /* एक नाम = एक प्रोफ़ाइल — इसी नाम वाले सारे खाते एक साथ */
       const gids = TW.sameNameIds(id);
       const di = TW.doneInfo(id);
       const seasonRows = TW.farmerSeasonRows(gids);
@@ -6237,7 +5878,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const monthly = TW.monthSeries(8, seasonId);
 
       let html = '<div class="view stack">';
-      /* head */
       html += '<div class="profile-head">' +
         '<div class="ph-avatar">' + TW.esc(f.name.charAt(0)) + '</div>' +
         '<div class="ph-info"><div class="ph-name">' + TW.esc(f.name) + (di.done ? ' <span class="tag green">✅ हिसाब पूरा</span>' : '') + '</div>' +
@@ -6250,7 +5890,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<div class="ph-stat"><b style="color:#ffd9a0">' + TW.money(st.pending) + '</b><span>बकाया</span></div>' +
         '</div></div>';
 
-      /* actions */
       html += '<div class="row">' +
         '<button class="btn btn-primary" data-act="profile-new-work" data-id="' + id + '">' + U.svg('plus') + 'नया काम जोड़ें</button>' +
         '<button class="btn" data-act="profile-pay" data-id="' + id + '">' + U.svg('money') + 'पैसा दर्ज करें</button>' +
@@ -6263,14 +5902,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<button class="btn btn-red" data-act="profile-close" data-id="' + id + '">' + U.svg('trash') + 'खाता बंद करें</button>' +
         '</div>';
 
-      /* हर सीजन का अलग हिसाब (एक नाम = एक प्रोफ़ाइल) */
       if (seasonRows.length) {
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('calendar') + 'सीजन के हिसाब से</div>' +
           '<div class="card-sub">इसी नाम के सारे सीजन एक जगह</div></div>' +
           seasonBlock(seasonRows) + '</div>';
       }
 
-      /* दर्ज किए गए पिछला बकाया (Sheet: पिछला_बकाया) */
       const myOpen = TW.openingsOf(gids);
       if (myOpen.length) {
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('box') + 'पुराने सीजन का बकाया</div>' +
@@ -6281,7 +5918,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           '</div>';
       }
 
-      /* opening balance */
       if (ob.total > 0.5) {
         html += '<div class="open-balance"><div class="ob-ic">' + U.svg('alert') + '</div>' +
           '<div><h4>पिछला बकाया (पुराने सीजन का)</h4>' +
@@ -6289,13 +5925,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           '</div><div class="ob-val">' + TW.money(ob.total) + '</div></div>';
       }
 
-      /* season pills */
       html += '<div class="card"><div class="row" style="gap:7px">' +
         '<button class="pill' + (seasonId === 'all' ? ' active' : '') + '" data-pseason="all">सभी सीजन</button>' +
         seasons.map((s) => '<button class="pill' + (seasonId === s.id ? ' active' : '') + '" data-pseason="' + s.id + '">' + TW.esc(s.label.replace(' सीजन ', ' ')) + '</button>').join('') +
         '</div></div>';
 
-      /* stats */
       html += '<div class="grid g-4">' +
         statTile('कुल बिल', st.billed, st.count + ' काम', 'gold', 'rupee') +
         statTile('जमा हुआ', st.paid, 'नगद + ऑनलाइन', 'good', 'check') +
@@ -6303,7 +5937,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         statTile('कुल रकबा', st.area + ' एकड़', st.days + ' दिन काम', 'indigo', 'leaf') +
         '</div>';
 
-      /* crop segregation */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('wheat') + 'फसल-वार अलग हिसाब</div>' +
         '<div class="card-sub">हर फसल का पैसा अलग खाते में</div></div>' +
         (crops.length ? '<div class="grid g-3">' + crops.map((c) => {
@@ -6316,7 +5949,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }).join('') + '</div>' : '<div class="note-box">अभी कोई एंट्री नहीं।</div>') +
         '</div>';
 
-      /* charts */
       html += '<div class="grid g-2">';
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('chart') + 'सीजन-वार कमाई (3D)</div></div>' +
         '<div class="chart-box"><canvas id="chFarmer"></canvas></div>' +
@@ -6326,7 +5958,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<div class="chart-legend"><span><i style="background:#2e4a3b"></i>कुल बिल</span><span><i style="background:#d8a441"></i>जमा</span></div></div>';
       html += '</div>';
 
-      /* ledger table */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('list') + 'पूरा खाता (डायरी के क्रम में)</div>' +
         '<div class="card-sub">' + entries.length + ' एंट्री</div></div>';
       if (!entries.length) html += '<div class="note-box">अभी कोई काम दर्ज नहीं।</div>';
@@ -6386,12 +6017,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* ---------------------------------------------------------
-     helpers
-     --------------------------------------------------------- */
   function field(label, inner) { return '<div class="field"><label>' + label + '</label>' + inner + '</div>'; }
 
-  /* common action bindings (defined in app.js as TW.app.act) */
   function bindCommon(root) {
     root.querySelectorAll('[data-act]').forEach((el) => el.addEventListener('click', () => {
       const act = el.dataset.act;
@@ -6415,7 +6042,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   V.bindCommon = bindCommon;
 
-  /* ---------- slip modal ---------- */
   V.slipModal = function (entryId) {
     const e = TW.entryById(entryId);
     if (!e) { U.toast('एंट्री नहीं मिली', 'err'); return; }
@@ -6451,8 +6077,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     m.root.querySelector('#slipPrint').addEventListener('click', () => {
       const w = window.open('', '_blank');
       if (!w) { U.toast('पॉपअप ब्लॉक है', 'err'); return; }
-      /* HTML टैग जोड़कर लिखे जाते हैं (ताकि कोई टूल भी इस JS string के अंदर
-         कुछ इंजेक्ट न कर सके — फिर पूरा ऐप टूट जाता था) */
       const O = '<', C = '>', X = '/';
       w.document.write(O + 'html' + C + O + 'head' + C + O + 'title' + C + 'फर्दा ' + data.serial + O + X + 'title' + C +
         O + 'style' + C + 'body{margin:0;padding:12px;background:#f4ecdc}img{width:100%;max-width:760px;display:block;margin:0 auto;box-shadow:0 8px 26px rgba(0,0,0,.2)}' + O + X + 'style' + C +
@@ -6467,7 +6091,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
   };
 
-  /* ---------- whatsapp entry ---------- */
   V.waEntry = function (entryId) {
     const e = TW.entryById(entryId); if (!e) return;
     const f = TW.farmerById(e.farmerId);
@@ -6481,7 +6104,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     U.openWhatsApp(f ? f.phone : '', text);
   };
 
-  /* ---------- reminder ---------- */
   V.remind = function (farmerId) {
     const f = TW.farmerById(farmerId);
     const pend = TW.pendingList('all').find((p) => p.farmerId === farmerId);
@@ -6508,10 +6130,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/views2.js ===== */
-/* =============================================================
-   TRACTOR WALA — Views part 2
-   hisab (season P&L) · driver · diesel · booking · calculator · settings
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const U = TW.ui;
@@ -6530,9 +6148,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return TW.seasonById(f) || TW.activeSeason();
   };
 
-  /* =============================================================
-     HISAB — season profit & loss
-     ============================================================= */
   V.hisab = {
     render: function () {
       const s = seasonOf();
@@ -6561,14 +6176,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         s ? s.label + ' · ' + (pl.farmers) + ' किसान · ' + pl.entries.length + ' काम' : 'सभी सीजन मिला कर',
         '<button class="btn" data-act="export">' + U.svg('download') + 'बैकअप</button>');
 
-      /* season pills */
       html += '<div class="card"><div class="row" style="gap:7px">' +
         '<button class="pill' + (TW.db.seasonFilter === 'active' ? ' active' : '') + '" data-gseason="active">चालू सीजन</button>' +
         '<button class="pill' + (TW.db.seasonFilter === 'all' ? ' active' : '') + '" data-gseason="all">सभी सीजन</button>' +
         TW.seasonList().map((x) => '<button class="pill' + (TW.db.seasonFilter === x.id ? ' active' : '') + '" data-gseason="' + x.id + '">' + TW.esc(x.label.replace(' सीजन ', ' ')) + '</button>').join('') +
         '</div></div>';
 
-      /* headline numbers */
       html += '<div class="grid g-4">' +
         statTile('कुल बिल (Total Billed)', billed, 'जो काम किया गया', 'gold', 'rupee') +
         statTile('कुल वसूली (मिला)', paid, 'नगद + ऑनलाइन', 'good', 'check') +
@@ -6585,7 +6198,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<span>कुल काम: <b>' + (pl ? pl.entries.length : TW.db.entries.length) + '</b></span>' +
         '<span>किसान: <b>' + TW.db.farmers.length + '</b></span></div></div>';
 
-      /* charts */
       html += '<div class="grid g-2">';
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('chart') + 'सीजन-वार कमाई व खर्चा (3D)</div></div>' +
         '<div class="chart-box"><canvas id="chPL" height="250"></canvas></div>' +
@@ -6595,7 +6207,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<div class="chart-legend"><span><i style="background:#2e4a3b"></i>कुल बिल</span><span><i style="background:#d8a441"></i>जमा</span></div></div>';
       html += '</div>';
 
-      /* crop + impl tables */
       html += '<div class="grid g-2">';
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('wheat') + 'फसल-वार हिसाब</div></div>' +
         '<div class="table-wrap"><table class="tbl"><thead><tr><th>फसल</th><th>बिल</th><th>हिस्सा</th></tr></thead><tbody>' +
@@ -6609,7 +6220,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '</tbody></table></div></div>';
       html += '</div>';
 
-      /* pending + reminders */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('bell') + 'पैसे लगने वाले किसान (' + pend.length + ')</div>' +
         '<div class="card-sub">आवाज़ या WhatsApp से याद दिलाएँ</div></div>';
       if (!pend.length) html += '<div class="note-box">🎉 इस सीजन का सारा पैसा आ गया।</div>';
@@ -6625,7 +6235,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       }
       html += '</div>';
 
-      /* carry forward */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('refresh') + 'पिछला बकाया (Carry-Forward)</div>' +
         '<div class="card-sub">पुराने सीजन का पैसा नया सीजन में उलझना नहीं चाहिए</div></div>';
       if (!carry.length) html += '<div class="note-box">कोई पुराना बकाया नहीं — सब साफ़ है।</div>';
@@ -6679,9 +6288,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* =============================================================
-     DRIVER — पगार + हाज़िरी + शाम की ताली (पूरा सही)
-     ============================================================= */
   V.driver = {
     render: function () {
       const monthKey = TW.monthKey(TW.today());
@@ -6690,7 +6296,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       let html = '<div class="view stack">';
       html += head('ड्राइवर — पगार, हाज़िरी और शाम की ताली', 'पगार महीने के हिसाब से फिक्स · कैश/ऑनलाइन की शाम को ताली');
 
-      /* नया ड्राइवर जोड़ने का बटन — हमेशा दिखे */
       html += '<div class="row" style="gap:9px;flex-wrap:wrap;margin-bottom:12px">' +
         '<button class="btn btn-primary btn-sm" data-act="driver-add">' + U.svg('plus') + 'नया ड्राइवर जोड़ें</button>' +
         '<span class="hint">' + (drivers.length ? drivers.length + ' ड्राइवर' : 'अभी कोई ड्राइवर नहीं') + '</span>' +
@@ -6704,7 +6309,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           '</div>';
       }
 
-      /* ड्राइवर कार्ड */
       html += '<div class="grid g-2">';
       drivers.forEach((d) => {
         const at = (TW.db.attendance || []).filter((a) => a.driverId === d.id);
@@ -6745,7 +6349,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       });
       html += '</div>';
 
-      /* शाम की ताली */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('scale') + 'शाम की ताली (कैश + ऑनलाइन)</div>' +
         '<div class="row"><input class="input" type="date" id="tallyDate" style="width:auto" value="' + date + '">' +
         '<button class="btn btn-sm" id="tallyGo">दिखाएँ</button></div></div>';
@@ -6772,7 +6375,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           : '<tr><td colspan="7" style="text-align:center;color:#8a7864;padding:14px">इस दिन कोई एंट्री नहीं</td></tr>') +
         '</tbody></table></div></div>';
 
-      /* हाज़िरी का रिकॉर्ड */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('calendar') + 'हाज़िरी का रिकॉर्ड</div></div>';
       if (!drivers.length) {
         html += '<div class="note-box">कोई ड्राइवर नहीं — हाज़िरी का रिकॉर्ड यहाँ आएगा।</div>';
@@ -6802,7 +6404,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const g = document.getElementById('tallyGo');
       if (g) g.addEventListener('click', () => { if (d) V.driver.date = d.value; TW.app.refresh(); });
 
-      /* नया ड्राइवर */
       root.querySelectorAll('[data-act="driver-add"]').forEach((b) => {
         b.addEventListener('click', () => {
           const m = U.modal({
@@ -6828,7 +6429,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       });
 
-      /* पगार बदलें */
       root.querySelectorAll('[data-act="driver-salary"]').forEach((b) => {
         b.addEventListener('click', () => {
           const drv = TW.db.drivers.find((x) => x.id === b.dataset.driver);
@@ -6851,7 +6451,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       });
 
-      /* हाज़िरी */
       root.querySelectorAll('[data-act="att-present"],[data-act="att-absent"],[data-act="att-half"]').forEach((b) => {
         b.addEventListener('click', () => {
           const driverId = b.dataset.driver;
@@ -6868,7 +6467,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       });
 
-      /* पगार दें */
       root.querySelectorAll('[data-act="pay-salary"]').forEach((b) => {
         b.addEventListener('click', () => {
           const drv = TW.db.drivers.find((x) => x.id === b.dataset.driver);
@@ -6902,7 +6500,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       });
 
-      /* पूरा हिसाब — ड्राइवर की महीने की पूरी बही (पगार तय करने के लिए) */
       root.querySelectorAll('[data-act="driver-ledger"]').forEach((b) => {
         b.addEventListener('click', () => {
           const drv = TW.db.drivers.find((x) => x.id === b.dataset.driver);
@@ -6961,9 +6558,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* =============================================================
-     DIESEL & KHARCHA — season wise
-     ============================================================= */
   V.diesel = {
     render: function () {
       const s = seasonOf();
@@ -7076,9 +6670,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* =============================================================
-     RATE CALCULATOR (multi implement)
-     ============================================================= */
   V.calculator = {
     render: function () {
       const implId = V.calculator.impl || 'jutaai';
@@ -7189,9 +6780,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* =============================================================
-     SETTINGS
-     ============================================================= */
   V.settings = {
     render: function (noHead) {
       let html = '<div class="view stack">';
@@ -7262,10 +6850,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 })();
 
 /* ===== js/views3.js ===== */
-/* =============================================================
-   TRACTOR WALA — Views part 3
-   यूनिफ़ाइड सेटिंग्स:  गूगल शीट (Apps Script)  +  Firebase  +  ऐप  +  लॉग
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const U = TW.ui;
@@ -7276,7 +6860,30 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   const baseSettings = V.settings;          // views2.js वाला ऐप-सेटिंग्स (रेट/सीजन/डेटा)
   const state = { tab: 'app' };
 
-  /* असली शीट के 19 टैब (वेबसाइट_कनेक्ट के हिसाब से) */
+  const G_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" style="vertical-align:-3px" aria-hidden="true">' +
+    '<path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.19-2.06H12v3.9h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.37z"/>' +
+    '<path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.61-2.42l-3.24-2.51c-.9.6-2.05.96-3.37.96-2.6 0-4.8-1.75-5.59-4.11H3.06v2.59A10 10 0 0 0 12 22z"/>' +
+    '<path fill="#FBBC05" d="M6.41 13.92A6 6 0 0 1 6.1 12c0-.67.12-1.32.31-1.92V7.49H3.06A10 10 0 0 0 2 12c0 1.61.39 3.14 1.06 4.51l3.35-2.59z"/>' +
+    '<path fill="#EA4335" d="M12 5.95c1.47 0 2.79.5 3.83 1.5l2.86-2.86C16.96 2.98 14.7 2 12 2a10 10 0 0 0-8.94 5.49l3.35 2.59C7.2 7.68 9.4 5.95 12 5.95z"/></svg>';
+
+  function bindGoogleBtn(btn) {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      const old = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = 'Google से जुड़ रहे…';
+      try {
+        await S.fbGoogleSignIn();
+        U.toast('Google से जुड़ गया ✅', 'ok');
+        TW.app.refresh();
+      } catch (e) {
+        U.toast(e.message || 'Google लॉगिन नहीं हो पाया', 'err');
+        btn.disabled = false;
+        btn.innerHTML = old;
+      }
+    });
+  }
+
   const SHEET_TABS = [
     ['पढ़ें_पहले', 'शीट कैसे चलती है — रंग, नियम, नक्शा'],
     ['वेबसाइट_कनेक्ट', 'वेबसाइट ↔ शीट का नक्शा — कौन-सा फ़ील्ड किस कॉलम में'],
@@ -7324,7 +6931,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return '<span class="tag gray">बंद</span>';
   };
 
-  /* ---------------- गूगल शीट सेक्शन ---------------- */
 
   function step(n, t, d) {
     return '<div class="row" style="gap:12px;align-items:flex-start">' +
@@ -7332,12 +6938,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       '<div style="flex:1;min-width:200px"><b>' + t + '</b><div style="font-size:13px;color:var(--ink-2);margin-top:2px">' + d + '</div></div></div>';
   }
 
-  /* ---------------- Firebase सेक्शन ---------------- */
 
-  /* ---------------- सर्वर सेहत कार्ड ----------------
-     "Supabase 7 दिन बाद डेटा हटा देता है" — यह डर ख़त्म करने के लिए:
-     रात का pg_cron रोज़ डेटाबेस में पंक्ति लिखता है, यानी रोज़ गतिविधि रहती है।
-     यह कार्ड दिखाता है कि आख़िरी गतिविधि कब हुई और पॉज़ का ख़तरा कितना है। */
   function ageText(ageH) {
     if (ageH == null) return 'पता नहीं';
     if (ageH < 1 / 60) return 'अभी-अभी';
@@ -7396,7 +6997,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   }
 
-  /* ---------------- लॉग सेक्शन ---------------- */
   function logPane() {
     const logs = S.logs || [];
     let html = '<div class="stack">';
@@ -7411,7 +7011,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }).join('') + '</div>';
     html += '</div>';
 
-    /* सर्वर (Supabase Postgres) से गिना हिसाब — view: v_farmer_balance */
     html += '<div class="card" id="sbLedgerCard"><div class="card-h"><div class="card-t">' + U.svg('cloud') + 'सर्वर से आया हिसाब (लाइव)</div>' +
       '<div class="card-sub" id="sbLedgerSub">Postgres से गिना हुआ</div></div>' +
       '<div id="sbLedgerBody"><div class="note-box">लोड हो रहा है…</div></div></div>';
@@ -7419,7 +7018,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return html;
   }
 
-  /* ---------------- परिवार कार्ड (Gmail लॉगिन वाला निजी मोड) ---------------- */
   function familyCardHtml() {
     return '<div class="card" id="famCard"><div class="card-h"><div class="card-t">परिवार — कौन कौन हिसाब देख सकता है</div>' +
       '<div class="card-sub">Gmail से लॉगिन करने वाले ही हिसाब देख सकते हैं</div></div>' +
@@ -7432,7 +7030,47 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       '<div id="famList" class="stack mt" style="gap:6px"></div></div>';
   }
 
-  /* ---------------- यूनिफ़ाइड सेटिंग्स व्यू ---------------- */
+  function firebaseCardHtml() {
+    const c = (S.cfg() || {}).firebase || {};
+    const st = S.state.firebase || {};
+    const user = S.fbAuthUser ? S.fbAuthUser() : '';
+    const prov = S.fbAuthProvider ? S.fbAuthProvider() : '';
+    let h = '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('lock') + 'Firebase — दूसरी एन्क्रिप्टेड कॉपी</div>' +
+      '<div class="card-sub">Google से जोड़ें — दूसरे फ़ोन पर भी वही हिसाब</div></div>';
+    h += '<div class="kv"><span>हाल</span><b>' + (user ? (prov === 'google' ? '✓ Google — ' : '✓ ') + TW.esc(user) : (st.state === 'ok' ? '✓ जुड़ा हुआ (अपने आप)' : 'बंद')) + '</b></div>';
+    h += '<div class="row mt" style="gap:9px;flex-wrap:wrap;align-items:center">' +
+      '<button class="btn btn-primary" id="fbGoogleSet">' + G_ICON + 'Google से जोड़ें</button>' +
+      (user ? '<button class="btn" id="fbSignOut">' + (prov === 'google' ? 'Google हटाएँ' : 'साइन-आउट') + '</button>' : '') +
+      '</div>';
+    h += '<div class="divider"></div>';
+    h += '<div class="grid g-2">' +
+      '<div class="field"><label>Project ID</label><input class="input" id="fbProject" value="' + TW.esc(c.projectId || '') + '"></div>' +
+      '<div class="field"><label>API Key</label><input class="input" id="fbKey" value="' + TW.esc(c.apiKey || '') + '"></div>' +
+      '</div>';
+    h += '<div class="field mt"><label>Database URL</label><input class="input" id="fbUrl" value="' + TW.esc(c.dbUrl || '') + '"></div>';
+    h += '<div class="field mt"><label>अपना ईमेल (ऐप का अकाउंट)</label><input class="input" id="fbMail" type="email" value="' + TW.esc(c.email || '') + '"></div>';
+    h += '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
+      '<button class="btn" id="fbConnect">सेटिंग लगाएँ</button>' +
+      '<button class="btn" id="fbTest">टेस्ट करें</button>' +
+      '<button class="btn" id="fbPush">अभी भेजें</button>' +
+      '<button class="btn" id="fbPull">अभी लाओ</button>' +
+      '</div>';
+    h += '<div class="divider"></div>';
+    h += '<div class="grid g-2">' +
+      '<div class="field"><label>ईमेल से साइन-इन</label><input class="input" id="fbEmail" type="email" placeholder="aap@example.com"></div>' +
+      '<div class="field"><label>पासवर्ड</label><input class="input" id="fbPass" type="password" placeholder="••••••••"></div>' +
+      '</div>';
+    h += '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
+      '<button class="btn" id="fbSignIn">साइन-इन</button>' +
+      '<button class="btn" id="fbSignUp">खाता बनाएँ</button>' +
+      '<button class="btn btn-ghost" id="copyFb">सेटअप नोट कॉपी</button>' +
+      '<a class="btn btn-ghost" id="fbOpen" href="#" target="_blank" rel="noopener">Firebase Console</a>' +
+      '</div>';
+    h += '<div class="note-box" style="font-size:11.5px;margin-top:10px">Google लॉगिन के लिए Firebase Console → Authentication → Settings → Authorized domains में <b>' + TW.esc(location.host) + '</b> ज़रूर होना चाहिए — नहीं तो "unauthorized-domain" आएगा।</div>';
+    h += '</div>';
+    return h;
+  }
+
   function settingsView(tab) {
     state.tab = tab || state.tab || 'app';
     let html = '<div class="view stack">';
@@ -7440,7 +7078,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       '<button class="btn btn-primary" id="setSyncNow">' + U.svg('refresh') + 'अभी सिंक करें</button>');
     html += tabBar(state.tab);
     if (state.tab === 'log') html += logPane();
-    else html += baseSettings.render(true);
+    else {
+      html += baseSettings.render(true);
+      html += firebaseCardHtml();
+    }
     if (TW.auth && ((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) html += familyCardHtml();
     html += '</div>';
     return html;
@@ -7448,13 +7089,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
   V.settings = {
     render: function () { return settingsView(state.tab); },
+    resetTab: function () { state.tab = 'app'; },        /* गियर/नेव से खोलो तो मुख्य टैब दिखे */
     mount: function (root) {
       const $ = (id) => document.getElementById(id);
       root.querySelectorAll('[data-settab]').forEach((b) => b.addEventListener('click', () => {
         state.tab = b.dataset.settab; TW.app.refresh();
       }));
 
-      /* ---- सर्वर की सेहत — पॉज़ का ख़तरा कितना है ---- */
       (async function health() {
         const cached = S.sbHealthCached();
         if (cached) paintHealth(cached);
@@ -7477,7 +7118,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }
       });
 
-      /* ---- सामान्य ---- */
       const syncNow = $('setSyncNow');
       if (syncNow) syncNow.addEventListener('click', async () => {
         U.toast('सिंक हो रहा है…', 'info');
@@ -7500,7 +7140,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         U.toast(demo.checked ? 'नमूना डेटा भी भेजा जाएगा — टेस्ट के बाद हटा दें' : 'सिर्फ़ असली डेटा भेजा जाएगा ✅', 'info');
       });
 
-      /* ---- सर्वर से आया लाइव हिसाब (Supabase Postgres व्यू) ---- */
       (async function sbLedger() {
         const body = $('sbLedgerBody'), sub = $('sbLedgerSub');
         if (!body) return;
@@ -7524,7 +7163,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }
       })();
 
-      /* ---- Firebase ---- */
+      bindGoogleBtn($('fbGoogleSet'));
       const fbConnect = $('fbConnect');
       if (fbConnect) fbConnect.addEventListener('click', async () => {
         S.saveCfg({ firebase: { projectId: $('fbProject').value.trim(), apiKey: $('fbKey').value.trim(), dbUrl: $('fbUrl').value.trim(), email: (($('fbMail') || {}).value || '').trim(), on: true } });
@@ -7600,7 +7239,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const logClear = $('logClear');
       if (logClear) logClear.addEventListener('click', () => { S.clearLog(); TW.app.refresh(); });
 
-      /* ---- परिवार: लोग जोड़ें / बाहर करें ---- */
       (async function family() {
         if (!TW.auth || !((TW.auth.enabled && TW.auth.enabled()) || TW.auth.isPrivate)) return;
         const me = $('famMe');
@@ -7632,22 +7270,17 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         location.reload();
       });
 
-      /* ---- ऐप टैब (views2.js वाला सेटिंग्स) ---- */
       if (state.tab === 'app' && baseSettings.mount) baseSettings.mount(root);
       else V.bindCommon(root);
     }
   };
 
-  /* =============================================================
-     बैकअप / ऐडमिन — पासवर्ड-प्रोटेक्टेड
-     ============================================================= */
   V.backup = {
     render: function () {
       const st = S.status();
       let html = '<div class="view stack">';
       html += head('बैकअप', 'एक बटन — पूरा हिसाब आपके फ़ोन में और सर्वर पर', '');
 
-      /* --- एक ही बटन: बैकअप --- */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('download') + 'बैकअप</div>' +
         '<div class="card-sub">एक क्लिक — फ़ाइल सेव + सर्वर पर डेटा</div></div>' +
         '<button class="btn btn-primary" id="bkMake" style="width:100%;padding:16px;font-size:16px">' +
@@ -7665,7 +7298,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<div class="note-box" style="margin-top:10px;font-size:11.5px">मास्टर CSV में किसान, काम (एंट्री) और भुगतान तीनों — ' +
         'Excel/LibreOffice में सीधे खुलती है, हमेशा आज का सही डेटा।</div></div>';
 
-      /* --- नया खाता (सब डेटा साफ़) --- */
       html += '<div class="card" style="border-color:#c9b98f"><div class="card-h"><div class="card-t">' +
         U.svg('trash') + 'नया खाता शुरू करो</div>' +
         '<div class="card-sub">इस फ़ोन का सारा हिसाब साफ़</div></div>' +
@@ -7673,7 +7305,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '(रेट कार्ड, सीज़न और PIN बने रहेंगे)। <b>पहले "बैकअप बनाओ" दबाकर फ़ाइल ज़रूर सेव कर लें</b> — मिटाने के बाद वापस नहीं आएगा।</div>' +
         '<button class="btn btn-red" id="bkReset" style="width:100%;padding:13px">' + U.svg('trash') + 'सब डेटा साफ़ करो</button></div>';
 
-      /* --- एंट्री पन्ने का PIN (पापा के पन्ने की चाबी) --- */
       html += '<div class="card" style="border-color:#c9b98f"><div class="card-h"><div class="card-t">' +
         U.svg('plus') + 'एंट्री पन्ने का PIN</div>' +
         '<div class="card-sub">पापा का पन्ना खोलने की चाबी</div></div>' +
@@ -7697,7 +7328,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<button class="btn btn-sm" id="pinOff">PIN हटाओ (बंद करो)</button>' +
         '</div></div>';
 
-      /* --- बैकएंड स्थिति (सिर्फ़ जानकारी — कोई सेटिंग नहीं) --- */
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('cloud') + 'डेटा कहाँ सेव है</div></div>' +
         '<div class="kv"><span>Firebase</span><b class="' + (st.firebase.on && st.firebase.state.state === 'ok' ? 'pos' : '') + '">' +
         (st.firebase.on ? (st.firebase.state.state === 'ok' ? 'सेव हो रहा है ✅ (एन्क्रिप्टेड)' : (st.firebase.state.msg || 'बंद')) : 'बंद') + '</b></div>' +
@@ -7718,11 +7348,15 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<input class="input" id="syncCodeIn" placeholder="सिंक कोड यहाँ चिपकाएँ (उदा. v1234….abcd…)" style="flex:1;min-width:180px">' +
         '<button class="btn btn-primary" id="syncApply">सिंक कोड लगाओ</button>' +
         '</div>' +
-        '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
-        (st.firebase.on && S.fbAuthUser && S.fbAuthUser()
-          ? '<span class="tag green">' + TW.esc(S.fbAuthUser()) + '</span><button class="btn btn-sm" id="fbOutBtn">साइन-आउट</button>'
+        '<div class="row mt" style="gap:9px;flex-wrap:wrap;align-items:center">' +
+        (S.fbAuthUser && S.fbAuthUser()
+          ? '<span class="tag green">' + (S.fbAuthProvider && S.fbAuthProvider() === 'google' ? '✓ Google: ' : '') + TW.esc(S.fbAuthUser()) + '</span><button class="btn btn-sm" id="fbOutBtn">' + (S.fbAuthProvider && S.fbAuthProvider() === 'google' ? 'हटाएँ' : 'साइन-आउट') + '</button>'
           : '<button class="btn btn-sm" id="fbLoginBtn">' + U.svg('lock') + 'Firebase लॉगिन (वैकल्पिक दूसरी कॉपी)</button>') +
-        '</div></div>';
+        '<button class="btn btn-sm" id="fbGoogleBtn">' + G_ICON + 'Google से जोड़ें</button>' +
+        '</div>' +
+        (S.fbAuthUser && S.fbAuthUser() && (!S.fbAuthProvider || S.fbAuthProvider() !== 'google')
+          ? '<div class="note-box" style="font-size:11.5px;margin-top:8px">Firebase अभी अपने-आप बने खाते से जुड़ा है — सेव जारी है। अपने Gmail से जोड़ना हो तो "Google से जोड़ें" दबाएँ।</div>' : '') +
+        '</div>';
 
       html += '</div>';
       return html;
@@ -7731,7 +7365,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     mount: function (root) {
       const $ = (id) => document.getElementById(id);
 
-      /* --- 7-दिन पॉज़ सुरक्षा (सर्वर की सेहत) --- */
       (async function bkHealth() {
         const el = $('bkHealth');
         if (!el) return;
@@ -7747,7 +7380,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         show(await S.sbHealth());
       })();
 
-      /* --- एंट्री पन्ने का PIN --- */
       const pinState = $('pinState');
       const pinNewBox = $('pinNewBox');
       const pinNewVal = $('pinNewVal');
@@ -7774,7 +7406,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       }
       pinShow();
 
-      /* PIN लगाने का असली काम — एक जगह (कस्टम या रैंडम दोनों) */
       async function pinSet(pin, btn) {
         const p = String(pin || '').replace(/[^0-9]/g, '');
         if (p.length < 4 || p.length > 8) { U.toast('PIN 4 से 8 अंक का होना चाहिए', 'err'); return false; }
@@ -7792,7 +7423,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }
       }
 
-      /* खुद का PIN लगाओ (4–8 अंक) */
       const pinUse = $('pinUse');
       if (pinUse) pinUse.addEventListener('click', async () => {
         const box = $('pinCustom');
@@ -7817,7 +7447,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
       const pinOff = $('pinOff');
       if (pinOff) pinOff.addEventListener('click', () => {
-        /* एक ग़लत टैप से पापा का पन्ना बिना PIN खुल जाता है — इसलिए पक्का करो */
         U.confirm('PIN हटाएँ?',
           'पापा का एंट्री-पन्ना अब बिना PIN खुलेगा — कोई भी लिख सकेगा। अगर पक्का नहीं है तो <b>रहने दें</b> दबाएँ।',
           async () => {
@@ -7840,7 +7469,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         catch (e) { U.toast('कॉपी नहीं हुआ — ऊपर से देख लें', 'err'); }
       });
 
-      /* --- एक बटन: बैकअप बनाओ --- */
       const make = $('bkMake');
       if (make) make.addEventListener('click', async () => {
         U.toast('बैकअप बन रहा है…', 'info');
@@ -7857,7 +7485,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
 
 
-      /* नया खाता — सब डेटा साफ़ (पक्का करने के लिए HÀNA लिखना होगा) */
       const resetBtn = $('bkReset');
       if (resetBtn) resetBtn.addEventListener('click', () => {
         const m = U.modal({
@@ -7884,7 +7511,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       });
 
-      /* सिंक कोड लगाओ — नया फ़ोन/होस्ट पर डेटा लाओ */
       const syncApply = $('syncApply');
       const syncIn = $('syncCodeIn');
       if (syncApply && syncIn) syncApply.addEventListener('click', () => {
@@ -7895,7 +7521,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         } catch (e) { U.toast(e.message || 'सिंक कोड सही नहीं', 'err'); }
       });
 
-      /* सिंक कोड कॉपी */
       const copySync = $('copySync');
       if (copySync) copySync.addEventListener('click', async () => {
         const code = (S.vaultId ? S.vaultId() : '') + '.' + (S.vaultKey ? S.vaultKey() : '');
@@ -7904,7 +7529,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         catch (e) { U.toast('कॉपी नहीं हुआ', 'err'); }
       });
 
-      /* Firebase लॉगिन (बैकअप स्क्रीन में ही — कोई settings पेज नहीं) */
+      bindGoogleBtn($('fbGoogleBtn'));
+
       const fbLogin = $('fbLoginBtn');
       if (fbLogin) fbLogin.addEventListener('click', () => {
         const m = U.modal({
@@ -7914,6 +7540,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             '<div class="field mt"><label>ईमेल</label><input class="input" type="email" id="fbLgMail" placeholder="aap@example.com"></div>' +
             '<div class="field mt"><label>पासवर्ड</label><input class="input" type="password" id="fbLgPass" placeholder="••••••••"></div>',
           footer: '<button class="btn btn-ghost" data-close>रहने दें</button>' +
+            '<button class="btn" id="fbLgGoogle">' + G_ICON + 'Google</button>' +
             '<button class="btn" id="fbLgUp">खाता बनाएँ</button>' +
             '<button class="btn btn-primary" id="fbLgIn">साइन-इन</button>'
         });
@@ -7921,6 +7548,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         const pass = () => (m.root.querySelector('#fbLgPass') || {}).value || '';
         const up = m.root.querySelector('#fbLgUp');
         const inb = m.root.querySelector('#fbLgIn');
+        const gb = m.root.querySelector('#fbLgGoogle');
+        if (gb) gb.addEventListener('click', async () => {
+          gb.disabled = true;
+          try { await S.fbGoogleSignIn(); U.toast('Google से जुड़ गया ✅', 'ok'); m.close(); TW.app.refresh(); }
+          catch (e) { U.toast(e.message || 'Google लॉगिन नहीं हो पाया', 'err'); gb.disabled = false; }
+        });
         if (up) up.addEventListener('click', async () => {
           try { await S.fbSignUp(email().trim(), pass()); U.toast('खाता बन गया ✅', 'ok'); m.close(); TW.app.refresh(); }
           catch (e) { U.toast(e.message, 'err'); }
@@ -7963,9 +7596,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
 
 /* ===== js/app.js ===== */
-/* =============================================================
-   TRACTOR WALA — App shell: router, nav, actions, print, share
-   ============================================================= */
 (function () {
   const TW = (window.TW = window.TW || {});
   const U = TW.ui;
@@ -8020,8 +7650,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
     render: function () {
       const root = document.getElementById('viewRoot');
-      /* एक ही view दोबारा रेंडर हो रहा है (सिंक/रिफ़्रेश) → चार्ट सीधे बनाओ,
-         एनिमेशन दोबारा न चले — इसी से "रैग" दूर होता है */
       const sameView = app._lastView === app.view;
       if (TW.charts) TW.charts.instant = sameView;
       app._lastView = app.view;
@@ -8102,7 +7730,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     paintMiniCalc: function () {
       let mc = document.getElementById('miniCalcBtn');
       let panel = document.getElementById('miniCalcPanel');
-      /* कैलकुलेटर खुला है तो री-रेंडर पर बंद मत करो (सिंक आने पर भी खुला रहे) */
       if (app.view !== 'profile') { if (panel) panel.remove(); if (mc) mc.remove(); return; }
       if (!mc) {
         mc = document.createElement('button');
@@ -8156,9 +7783,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   });
 
-  /* ---------------------------------------------------------
-     actions
-     --------------------------------------------------------- */
   app.actions = {
     'new-work': function () { app.go('new'); },
     'khata': function () { app.go('khata'); },
@@ -8167,7 +7791,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     'diesel': function () { app.go('diesel'); },
     'driver': function () { app.go('driver'); },
     'calculator': function () { app.go('calculator'); },
-    'settings': function () { app.go('settings'); },
+    'settings': function () { if (V.settings && V.settings.resetTab) V.settings.resetTab(); app.go('settings'); },
     'export': function () { TW.exportJSON(); U.toast('बैकअप फ़ाइल सेव हो गई', 'ok'); },
     'clear-demo': function () {
       U.confirm('नमूना डेटा हटाएँ?', 'फ़ोन से नमूना डेटा मिट जाएगा और आप अपना असली हिसाब शुरू कर पाएँगे। अगर Sheet/Firebase जुड़ा है तो वहाँ से भी सिर्फ़ नमूना हटेगा — आपका असली हिसाब कभी नहीं मिटेगा।', async () => {
@@ -8179,7 +7803,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         app.render();
       }, 'हाँ, हटा दें');
     },
-    'edit-rates': function () { app.go('settings'); },
+    'edit-rates': function () { if (V.settings && V.settings.resetTab) V.settings.resetTab(); app.go('settings'); },
     'sort-balance': function () { V.khata.sort = 'balance'; app.render(); },
     'sort-name': function () { V.khata.sort = 'name'; app.render(); },
 
@@ -8279,7 +7903,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     },
 
 
-    /* ---------- profile actions ---------- */
     'profile-new-work': function (el) {
       const id = el.dataset.id;
       const f = TW.farmerById(id);
@@ -8355,9 +7978,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       if (!entries.length) { U.toast('इस किसान का कोई काम नहीं', 'err'); return; }
       V.slipModal(entries[entries.length - 1].id);
     },
-    /* पूरे हिसाब वाले सेक्शन से खाता खोलें */
     'farmer-open': function (el) { app.openFarmer(el.dataset.id); },
-    /* हिसाब पूरा (टिक) — फिर से चालू भी हो सकता है */
     'farmer-done': function (el) {
       const id = el.dataset.id;
       const di = TW.doneInfo(id);
@@ -8378,7 +7999,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           app.render();
         }, 'हाँ, टिक लगाओ');
     },
-    /* हिसाब क्लियर — खाता + खेत दोनों बंद (कुछ मिटता नहीं, वापस लायक) */
     'farmer-clear': function (el) {
       const id = el.dataset.id;
       const f = TW.farmerById(id);
@@ -8396,7 +8016,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           app.go('khata');
         }, 'हाँ, क्लियर करो', false);
     },
-    /* हटाओ — ऐप से हट जाएगा (सर्वर पर डेटा सुरक्षित, वापस ला सकते हैं) */
     'farmer-del': function (el) {
       const id = el.dataset.id;
       const f = TW.farmerById(id);
@@ -8462,9 +8081,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
   };
 
-  /* ---------------------------------------------------------
-     print / image of a farmer's full ledger
-     --------------------------------------------------------- */
   app.printFarmer = function (id) {
     const f = TW.farmerById(id);
     if (!f) return;
@@ -8535,20 +8151,15 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     });
   };
 
-  /* ---------------------------------------------------------
-     boot
-     --------------------------------------------------------- */
   async function boot() {
-    /* URL से सिंक कोड: index.html?sync=<code> — नए होस्ट (Vercel/Netlify) पर डेटा लाने का सबसे आसान रास्ता */
     try { if (TW.sync && TW.sync.applyUrlSync && TW.sync.applyUrlSync()) { /* वॉल्ट बदल गया */ } } catch (e) {}
     TW.boot();
     U.init();
 
     document.getElementById('btnKhataTop').addEventListener('click', () => app.go('khata'));
     const gear = document.getElementById('btnGearTop');
-    if (gear) gear.addEventListener('click', () => app.go('settings'));
+    if (gear) gear.addEventListener('click', () => { if (V.settings && V.settings.resetTab) V.settings.resetTab(); app.go('settings'); });
 
-    /* माइक हटा दिया गया — voice.js अब सिर्फ़ "पैसे की याद" के लिए बचा है */
     app.applyMicSupport = function () {
       document.querySelectorAll('[data-mic]').forEach((el) => { el.style.display = 'none'; });
     };
@@ -8564,20 +8175,16 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       m.root.querySelectorAll('[data-mnav]').forEach((b) => b.addEventListener('click', () => { m.close(); app.go(b.dataset.mnav); }));
     });
 
-    /* परिवार लॉगिन (Gmail) — config.js में requireLogin:true हो तो पहले लॉगिन।
-       requireLogin नहीं है (सार्वजनिक मोड) तो ऐप सीधे खुलता है, जैसे पहले। */
     if (TW.auth && TW.auth.gate) {
       const allowed = await TW.auth.gate();
       if (!allowed) return;
     }
     app.render();
-    /* URL hash — manifest के शॉर्टकट (#diary, #new) और बुकमार्क सीधे खुलें */
     try {
       const hv = (location.hash || '').replace(/^#/, '').trim();
       const hashViews = ['home', 'diary', 'new', 'khata', 'hisab', 'diesel', 'driver', 'calculator', 'backup', 'settings'];
       if (hv && hashViews.indexOf(hv) >= 0) app.go(hv);
     } catch (e) {}
-    /* ऑफ़लाइन-फ़र्स्ट: service worker (नेटवर्क गया तो ताज़ा, नहीं तो कैश) */
     try {
       if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -8590,8 +8197,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (TW.sync && TW.sync.startAuto) {
       TW.sync.startAuto();
       setTimeout(() => { if (TW.sync.pull) TW.sync.pull().catch(() => {}); }, 1500);
-      /* डेटाबेस में तुरंत गतिविधि दर्ज़ करो — ताकि Supabase प्रोजेक्ट
-         7 दिन खाली न रहे और अपने आप पॉज़ न हो (6 घंटे में सिर्फ़ 1 छोटा रिक्वेस्ट) */
       setTimeout(() => { if (TW.sync.sbHeartbeat) TW.sync.sbHeartbeat(false).catch(() => {}); }, 900);
     }
   }
