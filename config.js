@@ -27,7 +27,8 @@
     firebase: {
       projectId: 'tractor-wala-96c86',
       apiKey: 'AIzaSyDAz3k1KmAACZB0jLzkx0Ay0hcj6bbORJw',
-      dbUrl: 'https://tractor-wala-96c86-default-rtdb.firebaseio.com'
+      dbUrl: 'https://tractor-wala-96c86-default-rtdb.firebaseio.com',
+      authDomain: 'tractor-wala-96c86.firebaseapp.com'   // Google लॉगिन (pop-up) के लिए ज़रूरी
     }
   };
 
