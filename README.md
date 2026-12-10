@@ -6,6 +6,30 @@
 [![Live](https://img.shields.io/badge/live-GitHub%20Pages-2ea44f?style=flat-square)](https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
+---
+
+## 🎁 आपको क्या मिलेगा (आज ही इस्तेमाल कर सकते हैं)
+
+| | |
+|---|---|
+| ✅ **पूरा ऐप** | एक फ़ाइल (index.html) — कोई build tool, कोई npm नहीं |
+| ✅ **पापा का एंट्री पन्ना** | PIN से सुरक्षित, हिंदी में बोलकर एंट्री |
+| ✅ **अपना सर्वर** | 10 मिनट में अपना Supabase + Firebase (free) — डेटा आपका |
+| ✅ **ऑफ़लाइन-फ़र्स्ट PWA** | इंटरनेट गए बिना भी चलता है, फिर सिंक हो जाता है |
+| ✅ **निजी परिवार मोड** | Gmail लॉगिन — 10-15 लोग, एक हिसाब, बाहर वालों को कुछ नहीं |
+| ✅ **WhatsApp रसीद** | फ़र्दे/रसीद का इमेज़ → WhatsApp |
+| ✅ **पूरा डेटा** | किसान, काम, भुगतान, ड्राइवर, डीज़ल, सीज़न P&L |
+| ✅ **मास्टर CSV/JSON** | Excel/LibreOffice में सीधे खुलता है — कोई भी ले सकता है |
+| ✅ **डेटा कभी नहीं मिटता** | "डिलीट" = आर्काइव; वापस लाने का विकल्प हमेशा |
+| ✅ **टेस्ट** | 6 टेस्ट सूट (100+ जाँच) — repo में साफ़-सुथरी |
+
+👉 **खरीदार के लिए पूरी गाइड (setup, अपना नाम लगाना, अपना सर्वर):**
+[BUYER-GUIDE.md](BUYER-GUIDE.md) · **तकनीकी गहराई:** [SUPABASE-SELF-SETUP.md](SUPABASE-SELF-SETUP.md) · **परिवार मोड:** [SUPABASE-FAMILY-SETUP.md](SUPABASE-FAMILY-SETUP.md)
+
+**3 स्टेप में अपना ऐप:** ① अपना Supabase बनाएँ → ② supabase/schema.sql चलाएँ → ③ config.js में अपनी key डालें। बस, ऐप चलने लगेगा।
+
+---
+
 **खोज के शब्द / Search keywords:** tractor ledger · tractor khata · ट्रैक्टर बही · ट्रैक्टर खाता · tractor billing app · tractor rent ledger Bihar · किसान हिसाब · khata ledger app · Hindi ledger app · Bhojpuri ledger · diesel & driver salary app · offline first billing PWA · WhatsApp रसीद · tractor hire accounting
 
 ---
@@ -72,10 +96,13 @@ supabase: {
 
 👉 **पूरी गाइड:** [SUPABASE-FAMILY-SETUP.md](SUPABASE-FAMILY-SETUP.md)
 
-चालू करने के लिए बस दो काम:
+चालू करने के लिए बस **एक काम**:
 
-1. Supabase → SQL Editor → `supabase/private-mode.sql` चलाएँ (अपना Gmail पहले डालें)
-2. `config.js` में `requireLogin: true`
+1. Supabase → SQL Editor → `supabase/private-mode.sql` चलाएँ (सबसे ऊपर `OWNER_EMAIL_YAHAN_DALEN` की जगह अपना Gmail डालें)
+
+बस इतना ही — ऐप खुद सर्वर से पूछ लेता है कि साइट निजी है या नहीं, इसलिए `config.js` में `requireLogin` बदलने की ज़रूरत नहीं (हो सकता है तो `true` कर दें, तुरंत लॉगिन-गेट लग जाएगा)।
+
+> 🧹 नमूना डेटा भी साफ़ करना हो तो `supabase/SETUP-ONE-PASTE.sql` चलाएँ — वह डेटा पहले बैकअप टेबल में पार्क करके हटाता है, फिर निजी मोड चालू करता है।
 
 ---
 
@@ -100,7 +127,6 @@ ID सहित सारी पंक्तियाँ जाती हैं,
 | **मुख्य ऐप** (GitHub Pages) | https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/ |
 | **पापा का एंट्री पन्ना** (PIN सुरक्षित) | https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/entry.html |
 | **सर्वर जाँच पन्ना** | https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/edge-check.html |
-| **दूसरा लाइव mirror** | https://i6gp8yfbsf1q7.space.mcode.io/ |
 
 ऐप में कोई लॉगिन/कनेक्ट-स्क्रीन नहीं है — सिंक अपने आप चलता है।
 
