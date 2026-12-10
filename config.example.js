@@ -21,7 +21,8 @@
     firebase: {
       projectId: 'YOUR-FIREBASE-PROJECT-ID',
       apiKey: 'YOUR_FIREBASE_WEB_API_KEY',
-      dbUrl: 'https://YOUR-FIREBASE-PROJECT-ID-default-rtdb.firebaseio.com'
+      dbUrl: 'https://YOUR-FIREBASE-PROJECT-ID-default-rtdb.firebaseio.com',
+      authDomain: 'YOUR-FIREBASE-PROJECT-ID.firebaseapp.com'   // Google लॉगिन के लिए
     }
   };
 })();
