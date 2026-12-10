@@ -202,7 +202,7 @@
     'diesel': function () { app.go('diesel'); },
     'driver': function () { app.go('driver'); },
     'calculator': function () { app.go('calculator'); },
-    'settings': function () { app.go('settings'); },
+    'settings': function () { if (V.settings && V.settings.resetTab) V.settings.resetTab(); app.go('settings'); },
     'export': function () { TW.exportJSON(); U.toast('बैकअप फ़ाइल सेव हो गई', 'ok'); },
     'clear-demo': function () {
       U.confirm('नमूना डेटा हटाएँ?', 'फ़ोन से नमूना डेटा मिट जाएगा और आप अपना असली हिसाब शुरू कर पाएँगे। अगर Sheet/Firebase जुड़ा है तो वहाँ से भी सिर्फ़ नमूना हटेगा — आपका असली हिसाब कभी नहीं मिटेगा।', async () => {
@@ -214,7 +214,7 @@
         app.render();
       }, 'हाँ, हटा दें');
     },
-    'edit-rates': function () { app.go('settings'); },
+    'edit-rates': function () { if (V.settings && V.settings.resetTab) V.settings.resetTab(); app.go('settings'); },
     'sort-balance': function () { V.khata.sort = 'balance'; app.render(); },
     'sort-name': function () { V.khata.sort = 'name'; app.render(); },
 
@@ -581,7 +581,7 @@
 
     document.getElementById('btnKhataTop').addEventListener('click', () => app.go('khata'));
     const gear = document.getElementById('btnGearTop');
-    if (gear) gear.addEventListener('click', () => app.go('settings'));
+    if (gear) gear.addEventListener('click', () => { if (V.settings && V.settings.resetTab) V.settings.resetTab(); app.go('settings'); });
 
     /* माइक हटा दिया गया — voice.js अब सिर्फ़ "पैसे की याद" के लिए बचा है */
     app.applyMicSupport = function () {
