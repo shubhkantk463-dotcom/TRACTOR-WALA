@@ -401,6 +401,14 @@
         '<div class="note-box" style="margin-top:10px;font-size:11.5px">मास्टर CSV में किसान, काम (एंट्री) और भुगतान तीनों — ' +
         'Excel/LibreOffice में सीधे खुलती है, हमेशा आज का सही डेटा।</div></div>';
 
+      /* --- नया खाता (सब डेटा साफ़) --- */
+      html += '<div class="card" style="border-color:#c9b98f"><div class="card-h"><div class="card-t">' +
+        U.svg('trash') + 'नया खाता शुरू करो</div>' +
+        '<div class="card-sub">इस फ़ोन का सारा हिसाब साफ़</div></div>' +
+        '<div class="note-box" style="font-size:12.5px">नई दुकान या नए ग्राहक के लिए — इस फ़ोन का सारा किसान-काम मिट जाएगा ' +
+        '(रेट कार्ड, सीज़न और PIN बने रहेंगे)। <b>पहले "बैकअप बनाओ" दबाकर फ़ाइल ज़रूर सेव कर लें</b> — मिटाने के बाद वापस नहीं आएगा।</div>' +
+        '<button class="btn btn-red" id="bkReset" style="width:100%;padding:13px">' + U.svg('trash') + 'सब डेटा साफ़ करो</button></div>';
+
       /* --- एंट्री पन्ने का PIN (पापा के पन्ने की चाबी) --- */
       html += '<div class="card" style="border-color:#c9b98f"><div class="card-h"><div class="card-t">' +
         U.svg('plus') + 'एंट्री पन्ने का PIN</div>' +
@@ -584,6 +592,33 @@
       });
 
 
+
+      /* नया खाता — सब डेटा साफ़ (पक्का करने के लिए HÀNA लिखना होगा) */
+      const resetBtn = $('bkReset');
+      if (resetBtn) resetBtn.addEventListener('click', () => {
+        const m = U.modal({
+          title: 'सब डेटा साफ़ करें?',
+          size: 'narrow',
+          body: '<p style="font-size:14px;line-height:1.6">इस फ़ोन का सारा किसान, काम, भुगतान और ड्राइवर मिट जाएगा।' +
+            '<br><b>पहले "बैकअप बनाओ" दबाकर फ़ाइल सेव कर लें</b> — मिटाने के बाद वापस नहीं आएगा।' +
+            '<br><br>पक्का करने के लिए नीचे <b>HÀNA</b> लिखें:</p>' +
+            '<input class="input" id="resetTxt" placeholder="HÀNA" style="text-transform:uppercase">',
+          footer: '<button class="btn btn-ghost" data-close>रहने दें</button>' +
+                  '<button class="btn btn-red" data-reset-yes>हाँ, साफ़ करो</button>'
+        });
+        const yes = m.root.querySelector('[data-reset-yes]');
+        if (yes) yes.addEventListener('click', () => {
+          const box = m.root.querySelector('#resetTxt');
+          const t = (box && box.value || '').trim().toUpperCase();
+          if (t !== 'HÀNA' && t !== 'HANA') { U.toast('पक्का करने के लिए HÀNA लिखें', 'err'); return; }
+          try {
+            TW.resetLocal();
+            m.close();
+            U.toast('सब डेटा साफ़ ✅ — नया खाता शुरू', 'ok');
+            TW.app.go('home');
+          } catch (e) { U.toast('साफ़ नहीं हुआ: ' + e.message, 'err'); }
+        });
+      });
 
       /* सिंक कोड लगाओ — नया फ़ोन/होस्ट पर डेटा लाओ */
       const syncApply = $('syncApply');
