@@ -413,6 +413,24 @@
           app.render();
         }, 'हाँ, टिक लगाओ');
     },
+    /* हिसाब क्लियर — खाता + खेत दोनों बंद (कुछ मिटता नहीं, वापस लायक) */
+    'farmer-clear': function (el) {
+      const id = el.dataset.id;
+      const f = TW.farmerById(id);
+      const st = TW.farmerStats(TW.sameNameIds(id), 'all');
+      const nf = (TW.fieldsOf ? TW.fieldsOf(id).length : 0);
+      U.confirm('हिसाब क्लियर करें?',
+        '<b>' + TW.esc(f ? f.name : '') + '</b> का हिसाब क्लियर हो जाएगा।' +
+        '<br>• खाता चालू सूची से हट जाएगा' +
+        (nf ? '<br>• ' + nf + ' खेत भी खाली हो जाएँगे' : '') +
+        '<br>• कुछ भी मिटेगा नहीं — "हिसाब क्लियर" सूची से वापस ला सकते हैं' +
+        '<br><br>कुल बिल ' + TW.money(st.billed) + ' · दमा ' + TW.money(st.paid) + ' · बकाया ' + TW.money(st.pending),
+        () => {
+          TW.setArchived(id, true);
+          U.toast('हिसाब क्लियर ✅ — खाता और खेत बंद', 'ok');
+          app.go('khata');
+        }, 'हाँ, क्लियर करो', false);
+    },
     /* हटाओ — ऐप से हट जाएगा (सर्वर पर डेटा सुरक्षित, वापस ला सकते हैं) */
     'farmer-del': function (el) {
       const id = el.dataset.id;
@@ -430,7 +448,7 @@
     },
     'farmer-restore': function (el) {
       TW.setArchived(el.dataset.id, false);
-      U.toast('खाता वापस आ गया ✅', 'ok');
+      U.toast('खाता वापस आ गया ✅ — खेत भी फिर से जुड़ गए', 'ok');
       app.render();
     },
     'profile-print': function (el) { app.printFarmer(el.dataset.id); },
@@ -588,6 +606,18 @@
       if (!allowed) return;
     }
     app.render();
+    /* URL hash — manifest के शॉर्टकट (#diary, #new) और बुकमार्क सीधे खुलें */
+    try {
+      const hv = (location.hash || '').replace(/^#/, '').trim();
+      const hashViews = ['home', 'diary', 'new', 'khata', 'hisab', 'diesel', 'driver', 'calculator', 'backup', 'settings'];
+      if (hv && hashViews.indexOf(hv) >= 0) app.go(hv);
+    } catch (e) {}
+    /* ऑफ़लाइन-फ़र्स्ट: service worker (नेटवर्क गया तो ताज़ा, नहीं तो कैश) */
+    try {
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    } catch (e) {}
     startSync();
   }
 
