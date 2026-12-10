@@ -313,17 +313,35 @@
     const ids = TW.sameNameIds(id);
     return (TW.db.farmers || []).some((f) => ids.indexOf(f.id) >= 0 && f.archived);
   };
+  /* क्लियर = खाता हटा + उसका खेत भी खाली (सब वापस लायक)
+     — "डेटा कभी नहीं मिटता": यह आर्काइव है, "हिसाब क्लियर" नाम से दिखता है */
   TW.setArchived = function (id, on) {
     const ids = TW.sameNameIds(id);
     let n = 0;
     (TW.db.farmers || []).forEach((f) => {
       if (ids.indexOf(f.id) < 0) return;
-      if (on) { f.archived = true; f.archivedAt = TW.today(); }
-      else { delete f.archived; delete f.archivedAt; }
+      if (on) {
+        f.archived = true; f.archivedAt = TW.today();
+        f.cleared = true; f.clearedAt = TW.today();
+      } else {
+        delete f.archived; delete f.archivedAt;
+        delete f.cleared; delete f.clearedAt;
+      }
       TW.touch(f); n++;
+    });
+    /* खेत भी — क्लियर के बाद खेत खाली दिखे, वापस लाने पर फिर दिखे */
+    (TW.db.fields || []).forEach((fl) => {
+      if (ids.indexOf(fl.farmerId) < 0) return;
+      if (on) { fl.archived = true; fl.archivedAt = TW.today(); }
+      else { delete fl.archived; delete fl.archivedAt; }
+      TW.touch(fl);
     });
     TW.save();
     return n;
+  };
+  /* जिनका हिसाब क्लियर हुआ — अलग सूची (बेचने/होम पर साफ़ दिखे) */
+  TW.clearedList = function () {
+    return (TW.db.farmers || []).filter((f) => f.cleared);
   };
   /* हर सीजन का अलग हिसाब (एक नाम = एक प्रोफ़ाइल) */
   TW.farmerSeasonRows = function (farmerId) {
@@ -364,7 +382,7 @@
     return ids.length ? ids : [id];
   };
   TW.farmerName = (id) => { const f = TW.farmerById(id); return f ? f.name : 'अज्ञात'; };
-  TW.fieldsOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.fields.filter((x) => ids.indexOf(x.farmerId) >= 0); };
+  TW.fieldsOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.fields.filter((x) => ids.indexOf(x.farmerId) >= 0 && !x.archived); };
   TW.entriesOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.entries.filter((e) => ids.indexOf(e.farmerId) >= 0).sort(TW.sortEntries); };
   TW.sortEntries = (a, b) => (a.date === b.date ? a.seq - b.seq : a.date < b.date ? -1 : 1);
   TW.entryById = (id) => TW.db.entries.find((e) => e.id === id) || null;
@@ -551,6 +569,17 @@
     return n;
   };
 
+  /* नया खाता — इस फ़ोन का सारा डेटा साफ़ (रेट कार्ड/PIN/सेटिंग बनी रहती हैं)
+     सर्वर का डेटा नहीं हटता — वो अलग (SQL) से साफ़ होता है। */
+  TW.resetLocal = function () {
+    ['farmers', 'fields', 'entries', 'payments', 'openings', 'salaryPayments',
+     'drivers', 'attendance', 'diesel', 'maintenance', 'bookings', 'rows'].forEach((k) => {
+      if (TW.db[k]) TW.db[k] = [];
+    });
+    TW.db.counter = 0;
+    TW.save(true, true);
+    return true;
+  };
   /* सिर्फ़ नमूना (demo) डेटा हटाओ — असली रिकॉर्ड कभी नहीं */
   TW.clearDemoLocal = function () {
     const keep = (arr) => (arr || []).filter((x) => !x.demo);
