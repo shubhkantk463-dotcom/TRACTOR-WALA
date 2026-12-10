@@ -139,21 +139,21 @@ async def main():
         kh = await pg.content()
         chk("खाता पन्ने पर 'पूरे हिसाब' सेक्शन", "पूरे हिसाब" in kh)
         chk("'हटाए गए खाते' सेक्शन", "हटाए गए खाते" in kh)
-        chk("डिलीट बटन मौजूद", await pg.evaluate("()=>!!document.querySelector('[data-act=\"farmer-del\"]')"))
-        chk("डिलीट बटन में सही ID",
-            await pg.evaluate("()=>{const b=document.querySelector('[data-act=\"farmer-del\"]');return b&&b.dataset.id==='K001';}"))
+        chk("क्लियर बटन मौजूद", await pg.evaluate("()=>!!document.querySelector('[data-act=\"farmer-clear\"]')"))
+        chk("क्लियर बटन में सही ID",
+            await pg.evaluate("()=>{const b=document.querySelector('[data-act=\"farmer-clear\"]');return b&&b.dataset.id==='K001';}"))
 
-        await pg.evaluate("()=>{const b=document.querySelector('[data-act=\"farmer-del\"]'); if(b) b.click();}")
+        await pg.evaluate("()=>{const b=document.querySelector('[data-act=\"farmer-clear\"]'); if(b) b.click();}")
         await pg.wait_for_timeout(700)
         has_confirm = await pg.evaluate("()=>!!document.querySelector('[data-yes]')")
-        chk("डिलीट पर कॉन्फ़र्म आता है", has_confirm)
+        chk("क्लियर पर कॉन्फ़र्म आता है", has_confirm)
         if has_confirm:
             await pg.click('[data-yes]')
             await pg.wait_for_timeout(900)
         chk("खाता आर्काइव हुआ", await pg.evaluate("()=>TW.isArchived('K001')"))
         await pg.evaluate("()=>TW.app.go('khata')")
         await pg.wait_for_timeout(900)
-        chk("वापस लाने का बटन आया",
+        chk("वापस लाने का बटन आया (क्लियर सूची में)",
             await pg.evaluate("()=>!!document.querySelector('[data-act=\"farmer-restore\"]')"))
         await pg.evaluate("()=>{const b=document.querySelector('[data-act=\"farmer-restore\"]'); if(b) b.click();}")
         await pg.wait_for_timeout(900)
