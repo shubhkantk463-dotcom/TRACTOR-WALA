@@ -150,9 +150,9 @@ Firebase के बिना भी ऐप पूरा चलता है — 
 
 ## 📌 तीन बातें जो बहुत से लोग भूल जाते हैं
 
-1. **Firebase का डोमेन** — Firebase Console → Authentication → **Authorized domains** में अपनी साइट का
-   डोमेन जोड़ना ज़रूरी है (जैसे example.pages.dev या yourname.github.io), वरना फ़ोन से Firebase
-   लॉगिन नहीं होगा ("unauthorized domain")। Supabase सिंक फिर भी चलता रहेगा।
+1. **Firebase का डोमेन** (सिर्फ़ Google/फ़ोन लॉगिन के लिए) — Firebase Console → Authentication →
+   **Authorized domains** में अपनी साइट का डोमेन जोड़ें (जैसे example.pages.dev)।
+   ऐप का अपना एन्क्रिप्टेड वॉल्ट ईमेल-पासवर्ड से चलता है, उसके लिए यह ज़रूरी नहीं।
 
 2. **पुराना बिना-PIN वाला Edge Function हटा दें** — Edge Functions में अगर कोई function ऐसा बचा है जो बिना
    PIN एंट्री/किसान लिख देता है, तो वो हटा दें (वरना कोई भी बिना PIN डेटा डाल सकता है)। PIN वाला function
