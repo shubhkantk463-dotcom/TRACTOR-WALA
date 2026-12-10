@@ -82,6 +82,31 @@ supabase: {
 
 ---
 
+## 🔐 Google से लॉगिन (Firebase — एक क्लिक, कोई पासवर्ड नहीं)
+
+ऐप में अब **"Google से जोड़ें"** बटन है — बैकअप पेज पर और सेटिंग्स → Firebase कार्ड में।
+एक क्लिक में Gmail से जुड़ जाता है — कोई पासवर्ड याद रखने की ज़रूरत नहीं।
+
+**चालू करने के लिए (एक बार, Firebase Console में):**
+
+1. [console.firebase.google.com](https://console.firebase.google.com) → अपना project → **Authentication** (बाईं साइड) → **Sign-in method**
+2. **Google** पर क्लिक करें → **Enable** — बस इतना ही (OAuth client अपने आप बन जाता है)
+3. उसी पैनल में **Settings** → **Authorized domains** → **Add domain** → अपनी साइट का डोमेन डालें:
+   - GitHub Pages → `आपका-यूज़रनेम.github.io`
+   - Cloudflare Pages → `आपका-प्रोजेक्ट.pages.dev`
+   - अपना डोमेन → `आपका-डोमेन.com`
+
+   ℹ️ डोमेन न जोड़ने पर `unauthorized-domain` आता है — ऐप हिंदी में साफ़ बता देगा कि क्या करना है।
+4. बस ✅ — अब ऐप में **"Google से जोड़ें"** दबाएँ
+
+**यह क्या करता है:**
+
+- Firebase वॉल्ट का अकाउंट आपके Gmail से जुड़ जाता है — नया फ़ोन या नया होस्ट पर उसी Gmail से लॉगिन करके वही कॉपी मिलती है।
+- डेटा फिर भी **एन्क्रिप्टेड** (AES-GCM) रहता है — Google को आपका हिसाब नहीं दिखता।
+- **"हटाएँ"** दबाने पर सिर्फ़ Google पहचान हटती है; ऐप अपने-आप के खाते से सेव करना जारी रखता है (डेटा कभी नहीं रुकता)।
+
+---
+
 ## 👨‍👩‍👧‍👦 निजी परिवार मोड (10-15 लोग, Gmail से लॉगिन)
 
 **हिसाब सार्वजनिक नहीं होना चाहिए** — तो यह मोड चालू करें:
@@ -179,10 +204,12 @@ config.js                ← अपनी Supabase/Firebase यहाँ डा�
 ## ✅ टेस्ट
 
 ```bash
-python3 tools/test/round2_test.py     # 66 जाँच
-python3 tools/test/all.py             # पूरा सूट
-python3 tools/test/edge_shape.py      # Edge Function सुरक्षा-आकार (28/28)
-python3 tools/scan-secrets.py         # रिपॉ में कोई private secret नहीं ✅
+python3 tools/test/round2_test.py       # 66 जाँच
+python3 tools/test/deep_qa_test.py       # हर व्यू का हर बटन (25/25)
+python3 tools/test/google_login_test.py  # Firebase Google लॉगिन (17/17)
+python3 tools/test/all.py               # पूरा सूट
+python3 tools/test/edge_shape.py        # Edge Function सुरक्षा-आकार (28/28)
+python3 tools/scan-secrets.py           # रिपॉ में कोई private secret नहीं ✅
 ```
 
 ---
