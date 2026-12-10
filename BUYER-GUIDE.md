@@ -55,9 +55,9 @@ Firebase पर ऐप का **एन्क्रिप्टेड बैक�
 
 1. [console.firebase.google.com](https://console.firebase.google.com) → नया project → **Realtime Database** बनाएँ।
 2. **Project Settings → Web API Key** + `databaseURL` कॉपी करें → `config.js` के `firebase` हिस्से में डालें।
-3. ⚠️ **ज़रूरी:** Authentication → **Authorized domains** में **अपनी वेबसाइट का डोमेन** जोड़ें
-   (जैसे `example.pages.dev`, `yourname.github.io`) — वरना फ़ोन से Firebase लॉगिन नहीं होगा।
-   Firebase → Authentication → **Email/Password** चालू करें।
+3. Firebase → Authentication → **Email/Password** चालू करें (ऐप अपना वॉल्ट ईमेल-पासवर्ड से बनाता है)।
+   ℹ️ अगर **Google/फ़ोन** से Firebase लॉगिन करना हो, तो **Authorized domains** में अपनी साइट का डोमेन जोड़ें
+   (जैसे `example.pages.dev`) — ईमेल-पासवर्ड वाले वॉल्ट के लिए यह ज़रूरी नहीं।
 4. Realtime Database के Rules में `auth != null` रखें (डिफ़ॉल्ट ही ऐसा है) — बिना लॉगिन कोई न पढ़ सके।
 
 Firebase बंद रहा तो भी ऐप चलता है — सिर्फ़ सर्वर-सिंक Supabase से होगा।
