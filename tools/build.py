@@ -43,7 +43,31 @@ def read(rel):
         return f.read()
 
 
+def ensure_icons():
+    """PNG आइकन repo में binary नहीं रखते (टेक्स्ट-ओनली repo) —
+    assets/icons.base64.json से ज़रूरत पड़ने पर बना लेते हैं।"""
+    need = ["icon-192.png", "icon-512.png", "apple-touch-icon.png"]
+    adir = os.path.join(ROOT, "assets")
+    if all(os.path.exists(os.path.join(adir, x)) for x in need):
+        return
+    src = os.path.join(adir, "icons.base64.json")
+    if not os.path.exists(src):
+        print("   (आइकन PNG नहीं मिले — assets/icons.base64.json भी नहीं)")
+        return
+    import json
+    with open(src, encoding="utf-8") as f:
+        data = json.load(f)
+    for name, b64 in data.items():
+        out = os.path.join(adir, name)
+        if os.path.exists(out):
+            continue
+        with open(out, "wb") as f:
+            f.write(base64.b64decode(b64))
+        print("   आइकन बनाया: assets/%s" % name)
+
+
 def main():
+    ensure_icons()
     html = read("index.html")
     css = strip_css(read("css/styles.css"))
     svg = read("assets/tractor-logo.svg")
