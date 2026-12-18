@@ -177,6 +177,8 @@
       farmers: [], fields: [], entries: [], payments: [],
       openings: [], salaryPayments: [],
       drivers: [], attendance: [], diesel: [], maintenance: [], bookings: [],
+      /* स्थायी किसान-delete के marker — पुरानी sync copy को वापस आने से रोकते हैं */
+      deletions: [],
       settings: { slips: true, voiceReminder: true, theme: 'paper', demo: true, owner: 'संजय यादव' }
     };
   }
@@ -216,10 +218,15 @@
     const old = TW.db || {};
     const keepSheet = (old.settings && old.settings.sheet) ? old.settings.sheet : null;
     const keepRegion = old.region ? old.region : null;
+    const keepDeletions = Array.isArray(old.deletions) ? old.deletions.slice() : [];
     TW.db = withSeed ? seedDB() : emptyDB();
     TW.db.settings.demo = !!withSeed;
     if (keepSheet) TW.db.settings.sheet = keepSheet;      // Sheet कनेक्शन कभी नहीं टूटे
     if (keepRegion) TW.db.region = keepRegion;            // क्षेत्र/गुणक भी बना रहे
+    /* reset के बाद भी पुराने server rows और reused IDs से बचाव बना रहे.
+       seed/restore में कोई पुरानी पंक्ति हो तो marker तुरंत लागू करो. */
+    TW.db.deletions = keepDeletions;
+    TW.db.deletions.slice().forEach((d) => { if (TW.purgeDeletion) TW.purgeDeletion(d); });
     TW.save(true);
   };
   TW.exportJSON = function () {
@@ -275,7 +282,12 @@
   TW.importJSON = function (text) {
     const d = JSON.parse(text);
     if (!d || !Array.isArray(d.farmers)) throw new Error('गलत फ़ाइल');
-    TW.db = d; TW.save(true); return true;
+    const currentDeletions = TW.db && Array.isArray(TW.db.deletions) ? TW.db.deletions : [];
+    TW.db = d;
+    /* मौजूदा markers + backup के markers — पुरानी backup file से deleted farmer वापस न आए */
+    TW.db.deletions = currentDeletions.concat(Array.isArray(TW.db.deletions) ? TW.db.deletions : []);
+    TW.db.deletions.slice().forEach((d) => { if (TW.applyDeletion) TW.applyDeletion(d); });
+    TW.save(true); return true;
   };
 
   /* ---------------------------------------------------------
@@ -381,6 +393,134 @@
     const ids = (TW.db.farmers || []).filter((x) => TW.normName(x.name) === n).map((x) => x.id);
     return ids.length ? ids : [id];
   };
+
+  /* ---------------------------------------------------------
+     स्थायी किसान-delete (sync-safe)
+     ---------------------------------------------------------
+     पहले "खाता बंद करें" सिर्फ़ local rows हटाता था; अगली pull में सर्वर
+     की पुरानी कॉपी किसान को वापस ले आती थी। अब हर delete का एक marker
+     (`deletions`) भी sync होता है। marker पहले पहुँचता/लागू होता है और
+     पुराने farmer + उसके linked rows को merge में कभी दुबारा जोड़ने नहीं देता।
+     सामान्य "हिसाब क्लियर" पहले जैसा recoverable archive ही रहता है। */
+  const DELETE_LOCAL = { farmers: 'farmers', diary: 'entries', payments: 'payments', opening: 'openings', bookings: 'bookings' };
+  const uniqueIds = (v) => Array.from(new Set((Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]))
+    .filter((x) => x != null && String(x)).map((x) => String(x))));
+
+  function normalizeDeletion(d) {
+    if (!d) return null;
+    const farmerIds = uniqueIds(d.farmerIds && d.farmerIds.length ? d.farmerIds : d.farmerId);
+    if (!farmerIds.length) return null;
+    const deletedAt = Number(d.deletedAt) || 0;
+    const rows = {};
+    Object.keys(DELETE_LOCAL).forEach((t) => { rows[t] = uniqueIds(d.rows && d.rows[t]); });
+    return {
+      id: String(d.id || ('farmer_' + farmerIds.slice().sort().join('_'))),
+      farmerId: String(d.farmerId || farmerIds[0]),
+      farmerIds: farmerIds,
+      name: String(d.name || ''), nameKey: String(d.nameKey || TW.normName(d.name || '')),
+      deletedAt: deletedAt, updatedAt: Number(d.updatedAt) || deletedAt,
+      rows: rows
+    };
+  }
+
+  /* कोई sync row किस delete marker से रोकी जाएगी? */
+  TW.deletionForRow = function (table, row) {
+    if (!row || table === 'deletions' || !DELETE_LOCAL[table]) return null;
+    const id = String(row.id || '');
+    const farmerId = String(row.farmerId || row.farmer_id || '');
+    const list = (TW.db && Array.isArray(TW.db.deletions) ? TW.db.deletions : []);
+    for (const raw of list) {
+      const d = normalizeDeletion(raw);
+      if (!d) continue;
+      const farmerHit = table === 'farmers' ? d.farmerIds.indexOf(id) >= 0 : d.farmerIds.indexOf(farmerId) >= 0;
+      if (farmerHit || (d.rows[table] || []).indexOf(id) >= 0) return d;
+    }
+    return null;
+  };
+  TW.isFarmerDeleted = (id) => !!TW.deletionForRow('farmers', { id: id });
+  /* push को पता रहे कि empty table भी remote cleanup माँग सकती है */
+  TW.deletionAffectsTable = function (table) {
+    if (!DELETE_LOCAL[table] || !TW.db || !Array.isArray(TW.db.deletions)) return false;
+    return TW.db.deletions.some((d) => !!normalizeDeletion(d));
+  };
+
+  /* marker के farmer + captured row IDs — दोनों तरह की पुरानी कॉपी हटाओ */
+  TW.purgeDeletion = function (input) {
+    const d = normalizeDeletion(input);
+    if (!d || !TW.db) return 0;
+    let removed = 0;
+    Object.keys(DELETE_LOCAL).forEach((t) => {
+      const key = DELETE_LOCAL[t];
+      const arr = Array.isArray(TW.db[key]) ? TW.db[key] : [];
+      const rowIds = d.rows[t] || [];
+      TW.db[key] = arr.filter((r) => {
+        const id = String(r && r.id || '');
+        const farmerId = String(r && (r.farmerId || r.farmer_id) || '');
+        const hit = rowIds.indexOf(id) >= 0 ||
+          (t === 'farmers' ? d.farmerIds.indexOf(id) >= 0 : d.farmerIds.indexOf(farmerId) >= 0);
+        if (hit) removed++;
+        return !hit;
+      });
+    });
+    TW.db.fields = (TW.db.fields || []).filter((f) => {
+      const hit = d.farmerIds.indexOf(String(f && f.farmerId || '')) >= 0;
+      if (hit) removed++;
+      return !hit;
+    });
+    return removed;
+  };
+
+  /* दूर के device से आया marker मिलाओ, फिर स्थानीय पुरानी पंक्तियाँ साफ़ करो */
+  TW.applyDeletion = function (input) {
+    const d = normalizeDeletion(input);
+    if (!d || !TW.db) return 0;
+    TW.db.deletions = Array.isArray(TW.db.deletions) ? TW.db.deletions : [];
+    const idx = TW.db.deletions.findIndex((x) => { const n = normalizeDeletion(x); return n && n.id === d.id; });
+    let changed = 0, effective = d;
+    if (idx < 0) {
+      TW.db.deletions.push(d); changed = 1;
+    } else {
+      const ex = normalizeDeletion(TW.db.deletions[idx]);
+      const before = JSON.stringify(ex);
+      const newer = d.updatedAt >= ex.updatedAt;
+      const merged = newer ? Object.assign({}, ex, d) : Object.assign({}, d, ex);
+      merged.farmerIds = uniqueIds((ex.farmerIds || []).concat(d.farmerIds || []));
+      merged.rows = {};
+      Object.keys(DELETE_LOCAL).forEach((t) => {
+        merged.rows[t] = uniqueIds(((ex.rows && ex.rows[t]) || []).concat((d.rows && d.rows[t]) || []));
+      });
+      merged.updatedAt = Math.max(Number(ex.updatedAt) || 0, Number(d.updatedAt) || 0);
+      effective = normalizeDeletion(merged);
+      TW.db.deletions[idx] = effective;
+      if (JSON.stringify(effective) !== before) changed = 1;
+    }
+    return changed + TW.purgeDeletion(effective);
+  };
+
+  /* UI से permanent delete — एक नाम वाले linked खाते एक profile हैं, इसलिए
+     confirmation में बताकर उनका पूरा समूह और linked हिसाब एक साथ हटता है। */
+  TW.deleteFarmer = function (id) {
+    const f = TW.farmerById(id);
+    if (!f) return null;
+    const farmerIds = uniqueIds(TW.sameNameIds(id).concat([id]));
+    const inGroup = (r) => farmerIds.indexOf(String(r && r.farmerId || '')) >= 0;
+    const now = Date.now();
+    const rows = {
+      farmers: farmerIds.slice(),
+      diary: (TW.db.entries || []).filter(inGroup).map((r) => r.id),
+      payments: (TW.db.payments || []).filter(inGroup).map((r) => r.id),
+      opening: (TW.db.openings || []).filter(inGroup).map((r) => r.id),
+      bookings: (TW.db.bookings || []).filter(inGroup).map((r) => r.id)
+    };
+    const d = normalizeDeletion({
+      id: 'farmer_' + farmerIds.slice().sort().join('_'), farmerId: id, farmerIds: farmerIds,
+      name: f.name, nameKey: TW.normName(f.name), deletedAt: now, updatedAt: now, rows: rows
+    });
+    TW.applyDeletion(d);
+    TW.save(true);                 /* localStorage तुरंत + auto-sync schedule */
+    return (TW.db.deletions || []).find((x) => x && x.id === d.id) || d;
+  };
+
   TW.farmerName = (id) => { const f = TW.farmerById(id); return f ? f.name : 'अज्ञात'; };
   TW.fieldsOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.fields.filter((x) => ids.indexOf(x.farmerId) >= 0 && !x.archived); };
   TW.entriesOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.entries.filter((e) => ids.indexOf(e.farmerId) >= 0).sort(TW.sortEntries); };
@@ -390,9 +530,10 @@
   TW.findFarmer = (name) => {
     const n = String(name || '').trim().toLowerCase();
     if (!n) return null;
-    let f = TW.db.farmers.find((x) => x.name.toLowerCase() === n);
+    const active = (TW.db.farmers || []).filter((x) => !TW.isFarmerDeleted(x.id));
+    let f = active.find((x) => x.name.toLowerCase() === n);
     if (f) return f;
-    f = TW.db.farmers.find((x) => x.name.toLowerCase().includes(n) || n.includes(x.name.toLowerCase()));
+    f = active.find((x) => x.name.toLowerCase().includes(n) || n.includes(x.name.toLowerCase()));
     return f || null;
   };
   TW.ensureFarmer = (name, phone, village) => {
@@ -415,6 +556,11 @@
        इसलिए शीट और Firebase दोनों में एक ही किसान की ID एक जैसी रहती है */
     const used = {};
     (TW.db.farmers || []).forEach((x) => { if (x && x.id) used[String(x.id).toUpperCase()] = 1; });
+    /* मिटाए ID दोबारा use न हों — नहीं तो उनका पुराना delete marker नए किसान को भी रोक देगा */
+    (TW.db.deletions || []).forEach((d) => {
+      const ids = Array.isArray(d.farmerIds) && d.farmerIds.length ? d.farmerIds : [d.farmerId];
+      ids.forEach((x) => { if (x) used[String(x).toUpperCase()] = 1; });
+    });
     let n = 1, id = '';
     do { id = 'K' + String(n).padStart(3, '0'); n++; } while (used[id]);
     const f = TW.touch({ id: id, name: String(name).trim(), phone: phone || '', village: village || '', note: '', createdAt: Date.now() });
@@ -861,8 +1007,12 @@
 
   TW.boot = function () {
     TW.db = TW.load() || seedDB();
+    TW.db.deletions = Array.isArray(TW.db.deletions) ? TW.db.deletions : [];
+    /* पुराने localStorage में बची पंक्ति भी delete marker के बाद नहीं दिखेगी */
+    var deletedRows = 0;
+    TW.db.deletions.slice().forEach((d) => { deletedRows += TW.purgeDeletion(d); });
     var purged = TW.purgeDemo();
-    if (purged) { try { TW.save(true); } catch (e) {} }
+    if (purged || deletedRows) { try { TW.save(true); } catch (e) {} }
     /* टेस्ट/नमूना डेटा जो गलती से सर्वर पर चला गया हो — बही से हटा दो */
     try { if (TW.sweepTestData()) { /* सफ़ाई हो गई */ } } catch (e) {}
     TW.save(true);

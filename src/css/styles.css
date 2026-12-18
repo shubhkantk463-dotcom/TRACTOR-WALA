@@ -542,6 +542,8 @@ tr.total-row td{ background:rgba(216,164,65,.14); font-weight:800; color:var(--g
 .fc-amt b{ display:block; font-family:var(--font-ser); font-size:17px; color:var(--red); }
 .fc-amt span{ font-size:10.5px; color:var(--ink-3); font-weight:600; }
 .fc-amt.clear b{ color:var(--green-2); }
+.farmer-delete-link{ margin-top:9px; padding:5px 9px; font-size:11px; }
+.farmer-row-actions{ display:inline-flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
 
 /* crop segregation cards */
 .crop-card{

@@ -570,6 +570,8 @@
             (x.fs.length > 1 ? ' · ' + x.fs.length + ' खाते' : '') + '</div>' +
             '<div class="fc-sub">कुल बिल ' + TW.money(x.st.billed) + ' · जमा ' + TW.money(x.st.paid) + '</div>' +
             seasonBlock(x.seasons) +
+            '<button type="button" class="btn btn-sm btn-red farmer-delete-link" data-act="farmer-del" data-id="' + x.f.id + '" title="किसान और linked डेटा हमेशा के लिए मिटाएँ">' +
+              U.svg('trash') + 'हमेशा मिटाएँ</button>' +
             '</div>' +
             '<div class="fc-amt' + (x.st.pending <= 0.5 ? ' clear' : '') + '"><b>' + TW.money(x.st.pending) + '</b><span>' + (x.st.pending > 0.5 ? 'बकाया' : 'चुक गया') + '</span></div>' +
             '</div>';
@@ -584,9 +586,10 @@
             '<div class="kv done-kv"><span><b>' + TW.esc(x.name) + '</b> <span class="tag green">हिसाब पूरा</span>' +
             '<small style="color:var(--ink-3)"> · ' + TW.esc(x.doneAt ? TW.fmtDateFull(x.doneAt) : '') + '</small>' +
             ' · बिल ' + TW.money(x.st.billed) + '</span>' +
-            '<span class="row" style="gap:6px">' +
+            '<span class="row farmer-row-actions" style="gap:6px">' +
             '<button class="btn btn-sm" data-act="farmer-open" data-id="' + x.f.id + '">खोलें</button>' +
             '<button class="btn btn-sm btn-green" data-act="farmer-clear" data-id="' + x.f.id + '">' + U.svg('check') + 'हिसाब क्लियर करो</button>' +
+            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + x.f.id + '">' + U.svg('trash') + 'मिटाएँ</button>' +
             '</span></div>').join('') + '</div></div>';
       }
 
@@ -596,9 +599,10 @@
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('check') + '✅ हिसाब क्लियर (' + cleared.length + ')</div>' +
           '<div class="card-sub">हिसाब पूरा हो गया — खाता और खेत दोनों क्लियर। चाहें तो वापस ला सकते हैं।</div></div>' +
           '<div class="stack" style="gap:7px">' + cleared.map((f) =>
-            '<div class="kv"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)"> · ' + TW.esc(f.village || '') + '</small>' +
+            '<div class="kv" style="flex-wrap:wrap"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)"> · ' + TW.esc(f.village || '') + '</small>' +
             ' <span class="tag green">क्लियर</span></span>' +
-            '<button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button></div>').join('') + '</div></div>';
+            '<span class="farmer-row-actions"><button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button>' +
+            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + f.id + '">' + U.svg('trash') + 'हमेशा मिटाएँ</button></span></div>').join('') + '</div></div>';
       }
 
       /* ── हटाए गए (वापस ला सकते हैं) ── */
@@ -606,8 +610,9 @@
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('trash') + 'हटाए गए खाते (' + archived.length + ')</div>' +
           '<div class="card-sub">डेटा सर्वर पर सुरक्षित है — यहाँ से वापस ला सकते हैं</div></div>' +
           '<div class="stack" style="gap:7px">' + archived.map((f) =>
-            '<div class="kv"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)">' + TW.esc(f.village || '') + '</small></span>' +
-            '<button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button></div>').join('') + '</div></div>';
+            '<div class="kv" style="flex-wrap:wrap"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)">' + TW.esc(f.village || '') + '</small></span>' +
+            '<span class="farmer-row-actions"><button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button>' +
+            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + f.id + '">' + U.svg('trash') + 'हमेशा मिटाएँ</button></span></div>').join('') + '</div></div>';
       }
 
       html += '</div>';
@@ -622,7 +627,11 @@
           tm = setTimeout(() => { V.khata.q = s.value; TW.app.refresh(); setTimeout(() => { const el = document.getElementById('khataSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 30); }, 300);
         });
       }
-      root.querySelectorAll('[data-open-farmer]').forEach((el) => el.addEventListener('click', () => TW.app.openFarmer(el.dataset.openFarmer)));
+      root.querySelectorAll('[data-open-farmer]').forEach((el) => el.addEventListener('click', (ev) => {
+        /* कार्ड के अंदर delete/open बटन दबे तो पहले कार्ड profile न खोलें */
+        if (ev.target.closest && ev.target.closest('[data-act]')) return;
+        TW.app.openFarmer(el.dataset.openFarmer);
+      }));
       bindCommon(root);
     }
   };
@@ -672,7 +681,7 @@
         '<button class="btn" data-act="profile-settle" data-id="' + id + '">' + U.svg('check') + 'पूरा हिसाब चुकाएँ</button>' +
         '<button class="btn ' + (di.done ? 'btn-ghost' : 'btn-green') + '" data-act="farmer-done" data-id="' + id + '">' + U.svg('check') + (di.done ? 'फिर से चालू करें' : 'हिसाब पूरा करें ✅') + '</button>' +
         '<button class="btn btn-green" data-act="farmer-clear" data-id="' + id + '">' + U.svg('check') + 'हिसाब क्लियर करो</button>' +
-        '<button class="btn btn-red" data-act="profile-close" data-id="' + id + '">' + U.svg('trash') + 'खाता बंद करें</button>' +
+        '<button class="btn btn-red" data-act="profile-close" data-id="' + id + '">' + U.svg('trash') + 'किसान मिटाएँ / खाता बंद करें</button>' +
         '</div>';
 
       /* हर सीजन का अलग हिसाब (एक नाम = एक प्रोफ़ाइल) */

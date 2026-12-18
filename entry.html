@@ -140,7 +140,7 @@ input,select{font-size:16px}
       </div>
       <label>खेती का नाम</label>
       <input id="nfField" placeholder="जैसे: बेलवा खेत" />
-      <button class="btn btn-ghost" id="nfSave" style="width:100%;margin-top:12px">किसान सेव करें</button>
+      <button class="btn btn-ghost" id="nfSave" style="width:100%;margin-top:12px" disabled>किसान सेव करें</button>
     </div>
 
     <div class="card">
@@ -187,7 +187,7 @@ input,select{font-size:16px}
       </div>
       <label>टिप्पणी</label>
       <textarea id="eNote" placeholder="कुछ ख़ास (ज़रूरी नहीं)"></textarea>
-      <button class="btn btn-main" id="saveBtn" style="margin-top:14px">सेव करें ✅</button>
+      <button class="btn btn-main" id="saveBtn" style="margin-top:14px" disabled>सेव करें ✅</button>
       <div id="saveMsg" style="margin-top:10px"></div>
     </div>
 
@@ -198,7 +198,7 @@ input,select{font-size:16px}
   </div>
 
   <div class="note" style="text-align:center;margin-top:14px">
-    TRACTOR WALA · Supabase (Postgres) पर सीधे लिखता है · कोई डेटा कभी मिटता नहीं
+    TRACTOR WALA · Supabase (Postgres) पर सीधे लिखता है · मिटाए किसान यहाँ नहीं दिखते
   </div>
 </div>
 
@@ -222,6 +222,10 @@ var CFG = {
 CFG.api = CFG.url + '/functions/v1/' + CFG.apiNames[0];
 var PIN = '';
 var FARMERS = [];
+/* मुख्य ऐप में permanent delete हुए IDs — entry page पर भी वही filter लगे */
+var DELETED_FARMERS = {}, DELETED_ROWS = { diary: {} };
+/* delete list successfully पढ़े बिना form से write fail-closed रहे */
+var ENTRY_READY = false;
 
 /* ---- छोटे हेल्पर ---- */
 function $(id){ return document.getElementById(id); }
@@ -231,6 +235,58 @@ function num(v){ var n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''))
 function money(n){ return '₹'+Math.round(num(n)).toLocaleString('en-IN'); }
 function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function msg(el, kind, text){ el.innerHTML='<div class="'+kind+'">'+esc(text)+'</div>'; }
+function entryReady(ok){
+  ENTRY_READY=!!ok;
+  var b=$('saveBtn'); if(b) b.disabled=!ENTRY_READY;
+  var n=$('nfSave'); if(n) n.disabled=!ENTRY_READY;
+}
+function clearFarmerSelection(){
+  var f=$('farmer'), n=$('farmerName'), s=$('farmerSearch');
+  if(f) f.value=''; if(n) n.value=''; if(s) s.value='';
+}
+function clearEntryRender(text){
+  var list=$('farmerList'); if(list) list.innerHTML='<div class="note">'+esc(text)+'</div>';
+  var todayList=$('todayList'); if(todayList) todayList.innerHTML='<div class="note">'+esc(text)+'</div>';
+  ['sumCount','sumBill','sumPaid','todayCount'].forEach(function(id){ var el=$(id); if(el) el.textContent='—'; });
+}
+
+/* मुख्य ऐप वाला family JWT + refresh; न हो तो existing anonymous session.
+   यह helper inline है क्योंकि Pages deploy में src/js फाइलें copy नहीं होतीं. */
+function lsJSON(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }
+async function memberToken(){
+  var s=lsJSON('tw_auth_v1');
+  if(!s || !s.access_token) return '';
+  if(s.expires_at && s.expires_at-120000<Date.now()){
+    if(!s.refresh_token) return '';
+    try{
+      var r=await fetch(CFG.url+'/auth/v1/token?grant_type=refresh_token',{
+        method:'POST', headers:{ apikey:CFG.key, 'Content-Type':'application/json' },
+        body:JSON.stringify({ refresh_token:s.refresh_token })
+      });
+      var j=await r.json();
+      if(!r.ok || !j.access_token) return '';
+      s.access_token=j.access_token;
+      s.refresh_token=j.refresh_token||s.refresh_token;
+      s.expires_at=Date.now()+(Number(j.expires_in)||3600)*1000;
+      s.user=j.user||s.user||null;
+      try{ localStorage.setItem('tw_auth_v1',JSON.stringify(s)); }catch(e2){}
+    }catch(e){ return ''; }
+  }
+  return s.access_token||'';
+}
+async function serverHeaders(extra){
+  var tok=await memberToken();
+  if(!tok){
+    var a=lsJSON('tw_sb_session_v1');
+    if(a && a.token && (!a.exp || a.exp>Date.now()+60000)) tok=a.token;
+  }
+  return Object.assign({ apikey:CFG.key, Authorization:'Bearer '+(tok||CFG.key) },extra||{});
+}
+async function serverFetch(url,opts){
+  var o=Object.assign({},opts||{});
+  o.headers=await serverHeaders(o.headers||{});
+  return fetch(url,o);
+}
 
 /* ---- सर्वर से बात ---- */
 /* फ़ंक्शन का सही नाम ढूँढो (पहला जो जवाब दे वही सही है) */
@@ -239,9 +295,8 @@ async function findApi(){
     var u = CFG.url + '/functions/v1/' + CFG.apiNames[i];
     try{
       var ctl=new AbortController(); var t=setTimeout(function(){ctl.abort();},8000);
-      var r = await fetch(u+'?action=ping',{ method:'POST',
-        headers:{ 'Content-Type':'application/json', apikey:CFG.key, Authorization:'Bearer '+CFG.key },
-        body:'{}', signal:ctl.signal });
+      var r = await serverFetch(u+'?action=ping',{ method:'POST',
+        headers:{ 'Content-Type':'application/json' }, body:'{}', signal:ctl.signal });
       clearTimeout(t);
       if(r.ok){ CFG.api=u; return u; }
     }catch(e){}
@@ -254,11 +309,9 @@ async function api(action, body){
   var timer = setTimeout(function(){ ctl.abort(); }, 15000);
   var r;
   try {
-    r = await fetch(CFG.api + '?action=' + encodeURIComponent(action), {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', 'apikey':CFG.key, 'Authorization':'Bearer ' + CFG.key },
-      body: JSON.stringify(body||{}),
-      signal: ctl.signal
+    r = await serverFetch(CFG.api + '?action=' + encodeURIComponent(action), {
+      method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify(body||{}), signal: ctl.signal
     });
   } catch(e) {
     throw new Error('सर्वर से बात नहीं हो पाई — इंटरनेट देखें (या Edge Function deploy है या नहीं)');
@@ -270,6 +323,51 @@ async function api(action, body){
   return j;
 }
 
+/* मुख्य ऐप के delete markers पढ़ो। असफल/अधूरा जवाब fail-closed है:
+   पुरानी list को ताजा मानकर deleted farmer को selectable नहीं छोड़ते. */
+async function refreshDeletedMarkers(){
+  var rows=[], after='', page=0;
+  while(page<1000){
+    var url=CFG.url+'/rest/v1/tw_rows?select=id,data&tbl=eq.deletions&order=id.asc&limit=1000'
+      +(after?'&id=gt.'+encodeURIComponent(after):'');
+    var r;
+    try{ r=await serverFetch(url); }
+    catch(e){ throw new Error('मिटाए किसानों की सूची नहीं आई — इंटरनेट और परिवार लॉगिन जाँचें'); }
+    if(!r.ok) throw new Error('मिटाए किसानों की सूची नहीं आई (सर्वर '+r.status+')');
+    var part;
+    try{ part=await r.json(); }catch(e){ throw new Error('delete list का जवाब पढ़ा नहीं जा सका'); }
+    if(!Array.isArray(part)) throw new Error('delete list का जवाब सही नहीं है');
+    if(!part.length) break;
+    part.forEach(function(x){
+      if(!x || !x.id || !x.data) throw new Error('delete list अधूरी है');
+      rows.push(x);
+    });
+    var last=String(part[part.length-1].id||'');
+    if(!last || last===after) throw new Error('delete list pagination रुकी');
+    after=last; page++;
+  }
+  if(page>=1000) throw new Error('delete list बहुत बड़ी है — सुरक्षा के लिए एंट्री बंद');
+  var farmers = {}, diary = {};
+  rows.forEach(function(x){
+    var d = x.data || {};
+    var ids = Array.isArray(d.farmerIds) && d.farmerIds.length ? d.farmerIds : [d.farmerId];
+    ids.forEach(function(id){ if(id) farmers[String(id)] = true; });
+    var entryIds = d.rows && Array.isArray(d.rows.diary) ? d.rows.diary : [];
+    entryIds.forEach(function(id){ if(id) diary[String(id)] = true; });
+  });
+  DELETED_FARMERS = farmers;
+  DELETED_ROWS = { diary:diary };
+  return true;
+}
+function visibleFarmers(list){
+  return (Array.isArray(list)?list:[]).filter(function(f){ return f && !DELETED_FARMERS[String(f.id)]; });
+}
+function visibleEntries(list){
+  return (Array.isArray(list)?list:[]).filter(function(e){
+    return e && !DELETED_FARMERS[String(e.farmer_id)] && !(DELETED_ROWS.diary||{})[String(e.id)];
+  });
+}
+
 /* ---- पिन ---- */
 function pinValue(){ return ($('pinIn').value || '').replace(/[^0-9]/g,''); }
 
@@ -279,8 +377,7 @@ function pinValue(){ return ($('pinIn').value || '').replace(/[^0-9]/g,''); }
 var PIN_LEN = 0;
 async function pinInfo(){
   try{
-    var r = await fetch(CFG.url+'/rest/v1/tw_settings?select=value&key=eq.entry_pin&limit=1',
-      { headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } });
+    var r = await serverFetch(CFG.url+'/rest/v1/tw_settings?select=value&key=eq.entry_pin&limit=1');
     /* नीचे आ गए तो PIN लगा ही है (private mode में RLS 401 करता है) —
        fail-open नहीं: कम से कम PIN ज़रूर माँगो, सर्वर फिर check करेगा */
     if(!r.ok) return { on:true, len:0 };
@@ -291,15 +388,16 @@ async function pinInfo(){
     if(!L || L<4 || L>12) L = 0;      /* len नहीं है — अंक काटें नहीं */
     PIN_LEN = L;
     return { on:true, len:L };
-  }catch(e){ return { on:false, len:0 }; }
+  }catch(e){ return { on:true, len:0 }; }
 }
 
 /* फ़ॉर्म खोलो */
 function startForm(){
   $('pinCard').classList.add('hide');
   $('formWrap').classList.remove('hide');
-  loadFarmers();
-  loadToday();
+  entryReady(false);
+  /* पहले deleted IDs और किसान सूची, फिर आज की एंट्रियाँ — क्रम जरूरी है */
+  loadFarmers().then(function(ok){ if(ok) loadToday(); });
 }
 function wirePin(){
   var el = $('pinIn');
@@ -318,8 +416,7 @@ $('pinBtn').addEventListener('click', function(){
   $('pinMsg').innerHTML='';
   $('pinBtn').disabled=true; $('pinBtn').textContent='जाँच रहा है…';
   api('farmers', { pin: PIN }).then(function(j){
-    FARMERS = j.farmers || [];
-    fillFarmers();
+    /* PIN सही है; filtered सूची loadFarmers खुद भरेगा */
     startForm();
   }).catch(function(e){
     msg($('pinMsg'),'err','PIN ग़लत — ' + (e.message||''));
@@ -331,16 +428,26 @@ $('pinBtn').addEventListener('click', function(){
 
 /* किसान सूची लाओ (पिन ठीक होने पर या PIN लगा ही न हो) */
 async function loadFarmers(){
+  entryReady(false);
+  clearEntryRender('किसान और delete सूची ताज़ा हो रही है…');
   try{
     var j = await api('farmers', { pin: PIN });
-    FARMERS = j.farmers || [];
+    await refreshDeletedMarkers();
+    FARMERS = visibleFarmers(j.farmers || []);
     fillFarmers();
     applyLast();          /* पिछली एंट्री के हिसाब से फ़ॉर्म तैयार */
+    entryReady(true);
+    return true;
   }catch(e){
+    FARMERS=[];
+    clearFarmerSelection();
+    clearEntryRender('किसान या delete सूची उपलब्ध नहीं — एंट्री सेव बंद है।');
     var w = $('noPinWarn');
     if(w){ w.classList.remove('hide');
-      w.innerHTML = '⚠ किसान की सूची नहीं आई — ' + TWish(e.message||'') +
-        '<br>ऐप में <b>बैकअप → एंट्री पन्ने का PIN</b> से पहले PIN बनाएँ, और सर्वर पर <b>schema.sql</b> चला हो तो ठीक हो जाएगा।'; }
+      w.innerHTML = '⚠ किसान या delete सूची नहीं आई — ' + TWish(e.message||'') +
+        '<br>इंटरनेट और परिवार लॉगिन जाँचें। सूची सफलतापूर्वक आने तक एंट्री सेव बंद रहेगी।'; }
+    entryReady(false);
+    return false;
   }
 }
 function TWish(s){ return String(s).replace(/[<>&]/g,''); }
@@ -358,7 +465,17 @@ function setMode(m){
 function applyLast(){
   var L=lastGet();
   try{
-    if(L.farmer && $('farmer')){ $('farmer').value=L.farmer; if(L.farmerName){ $('farmerName').value=L.farmerName; var fs=$('farmerSearch'); if(fs) fs.value=L.farmerName; } }
+    if(L.farmer && $('farmer')){
+      var stillVisible = FARMERS.some(function(f){ return String(f.id)===String(L.farmer); });
+      if(stillVisible){
+        $('farmer').value=L.farmer;
+        if(L.farmerName){ $('farmerName').value=L.farmerName; var fs=$('farmerSearch'); if(fs) fs.value=L.farmerName; }
+      }else{
+        /* पिछली entry वाला किसान delete हो चुका हो तो उसे चुपके से select न रहने दो */
+        $('farmer').value=''; $('farmerName').value='';
+        var oldSearch=$('farmerSearch'); if(oldSearch) oldSearch.value='';
+      }
+    }
     if(L.crop && $('eCrop')) $('eCrop').value=L.crop;
     if(L.impl && $('eImpl')){ $('eImpl').value=L.impl; $('eImpl').dispatchEvent(new Event('change')); }
     if(L.unit && $('eUnit')) $('eUnit').value=L.unit;
@@ -440,7 +557,7 @@ function nameScore(f, q){
 /* एक ही नाम = एक ही खाता (हज़ारों एंट्री वाला भी एक ही नाम के नीचे) */
 function farmerGroups(){
   var g={}, order=[];
-  FARMERS.forEach(function(f){
+  visibleFarmers(FARMERS).forEach(function(f){
     var k=normName(f.name);
     if(!k) return;
     if(!g[k]){ g[k]={name:f.name, village:f.village||'', mobile:f.mobile||'', ids:[], rows:[]}; order.push(k); }
@@ -478,11 +595,16 @@ function renderFarmerList(q){
   });
 }
 function pickFarmer(id, name){
+  if(DELETED_FARMERS[String(id)] || !FARMERS.some(function(f){ return String(f.id)===String(id); })){
+    clearFarmerSelection();
+    return false;
+  }
   $('farmer').value=id;
   $('farmerName').value=name||'';
   var fs=$('farmerSearch');
   if(fs) fs.value=name||'';
   renderFarmerList(fs?fs.value:'');
+  return true;
 }
 function fillFarmers(){
   renderFarmerList($('farmerSearch')?$('farmerSearch').value:'');
@@ -495,19 +617,31 @@ $('newFarmerBtn').addEventListener('click', function(){
   var c=$('newFarmerCard');
   c.style.display = (c.style.display==='none') ? 'block' : 'none';
 });
-$('nfSave').addEventListener('click', function(){
+$('nfSave').addEventListener('click', async function(){
+  if(!ENTRY_READY){ alert('पहले किसान और delete सूची लोड होने दें'); return; }
   var name=$('nfName').value.trim();
   if(!name){ alert('किसान का नाम डालें'); return; }
   $('nfSave').disabled=true;
-  api('write-farmer',{ pin:PIN, name:name, mobile:$('nfMobile').value.trim(),
-    village:$('nfVillage').value.trim(), field_name:$('nfField').value.trim() })
-   .then(function(j){
-     FARMERS.push(j.farmer); fillFarmers(); pickFarmer(j.farmer.id, j.farmer.name);
-     $('newFarmerCard').style.display='none';
-     $('nfName').value=''; $('nfMobile').value=''; $('nfVillage').value=''; $('nfField').value='';
-   })
-   .catch(function(e){ alert(e.message); })
-   .finally(function(){ $('nfSave').disabled=false; });
+  entryReady(false); clearEntryRender('delete सूची ताज़ा हो रही है…');
+  try{
+    await refreshDeletedMarkers();
+  }catch(e){
+    FARMERS=[]; clearFarmerSelection(); entryReady(false);
+    clearEntryRender('delete सूची ताज़ा नहीं हुई — किसान सेव बंद है।');
+    alert(e.message);
+    return;
+  }
+  entryReady(true);
+  FARMERS=visibleFarmers(FARMERS); fillFarmers(); loadToday();
+  try{
+    var j=await api('write-farmer',{ pin:PIN, name:name, mobile:$('nfMobile').value.trim(),
+      village:$('nfVillage').value.trim(), field_name:$('nfField').value.trim() });
+    if(!j.farmer || DELETED_FARMERS[String(j.farmer.id)]) throw new Error('यह किसान मिटाया जा चुका है');
+    FARMERS=visibleFarmers(FARMERS.concat([j.farmer])); fillFarmers(); pickFarmer(j.farmer.id, j.farmer.name);
+    $('newFarmerCard').style.display='none';
+    $('nfName').value=''; $('nfMobile').value=''; $('nfVillage').value=''; $('nfField').value='';
+  }catch(e){ alert(e.message); }
+  finally{ $('nfSave').disabled=!ENTRY_READY; }
 });
 
 /* ---- एंट्री सेव ---- */
@@ -531,11 +665,35 @@ document.querySelectorAll('#qtyChips button').forEach(function(b){
 var lastSig='', lastSigT=0;
 function sigOf(b){ return [b.farmer_id,b.impl_id,b.unit,b.qty,b.entry_date].join('|'); }
 
-$('saveBtn').addEventListener('click', function(){
+$('saveBtn').addEventListener('click', async function(){
+  if(!ENTRY_READY){ msg($('saveMsg'),'err','delete सूची लोड नहीं हुई — एंट्री सेव बंद है; पेज ताज़ा करके दोबारा कोशिश करें'); return; }
   var farmer=$('farmer').value;
   if(!farmer){ msg($('saveMsg'),'err','पहले किसान चुनें'); return; }
+  var farmerVisible = FARMERS.some(function(f){ return String(f.id)===String(farmer); }) && !DELETED_FARMERS[String(farmer)];
+  if(!farmerVisible){ msg($('saveMsg'),'err','यह किसान मिटाया जा चुका है — सूची ताज़ा करके दूसरा किसान चुनें'); loadFarmers(); return; }
   var qty=num($('eQty').value);
   if(qty<=0){ msg($('saveMsg'),'err','मात्रा डालें'); return; }
+  /* दूसरे tab/device पर अभी-अभी delete हुआ हो तो stale page लिख न सके */
+  $('saveBtn').disabled=true;
+  entryReady(false); clearEntryRender('delete सूची ताज़ा हो रही है…');
+  try{ await refreshDeletedMarkers(); }
+  catch(e){
+    FARMERS=[]; clearFarmerSelection(); entryReady(false);
+    clearEntryRender('delete सूची ताज़ा नहीं हुई — किसान और पुरानी एंट्रियाँ छिपा दी गई हैं।');
+    msg($('saveMsg'),'err','delete सूची ताज़ा नहीं हुई — सुरक्षा के लिए एंट्री सेव नहीं की गई');
+    $('saveBtn').textContent='सेव करें ✅';
+    return;
+  }
+  entryReady(true);
+  FARMERS=visibleFarmers(FARMERS); fillFarmers(); loadToday();
+  farmer=$('farmer').value;
+  farmerVisible=FARMERS.some(function(f){ return String(f.id)===String(farmer); }) && !DELETED_FARMERS[String(farmer)];
+  if(!farmerVisible){
+    clearFarmerSelection(); fillFarmers(); entryReady(true);
+    msg($('saveMsg'),'err','यह किसान मिटाया जा चुका है — दूसरा किसान चुनें');
+    $('saveBtn').textContent='सेव करें ✅';
+    return;
+  }
   var fnm = $('farmerName').value || (function(){
     var f=FARMERS.filter(function(x){return x.id===farmer;})[0]; return f?f.name:'';
   })();
@@ -572,17 +730,23 @@ $('saveBtn').addEventListener('click', function(){
   }).catch(function(e){
     msg($('saveMsg'),'err', e.message);
   }).finally(function(){
-    $('saveBtn').disabled=false; $('saveBtn').textContent='सेव करें ✅';
+    $('saveBtn').disabled=!ENTRY_READY; $('saveBtn').textContent='सेव करें ✅';
   });
 });
 
 /* ---- आज की एंट्रियाँ + आज का सारांश ---- */
 function loadToday(){
+  if(!ENTRY_READY){
+    $('todayList').innerHTML='<div class="note">delete सूची लोड हुए बिना आज की एंट्रियाँ नहीं दिखाई जाएँगी।</div>';
+    ['sumCount','sumBill','sumPaid','todayCount'].forEach(function(id){ var el=$(id); if(el) el.textContent='—'; });
+    return;
+  }
   var d=today();
-  fetch(CFG.url+'/rest/v1/tw_entries?select=id,entry_time,farmer_id,impl_name,unit,qty,amount,paid,mode&entry_date=eq.'+d+'&order=entry_time.desc',
-    { headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } })
-   .then(function(r){ return r.json(); })
+  serverFetch(CFG.url+'/rest/v1/tw_entries?select=id,entry_time,farmer_id,impl_name,unit,qty,amount,paid,mode&entry_date=eq.'+d+'&order=entry_time.desc')
+   .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
    .then(function(rows){
+     if(!Array.isArray(rows)) throw new Error('आज की सूची का जवाब सही नहीं है');
+     rows = visibleEntries(rows);
      if(!rows || !rows.length){
        $('todayList').innerHTML='<div class="note">आज अभी कोई एंट्री नहीं।</div>';
        $('todayCount').textContent='0';
@@ -673,13 +837,13 @@ function loadToday(){
       $('pinCard').classList.add('hide');
       $('formWrap').classList.remove('hide');
       $('noPinWarn').classList.remove('hide');
-      loadFarmers(); loadToday();
+      loadFarmers().then(function(ok){ if(ok) loadToday(); });
     }
   });
   }
 
   /* सर्वर से जुड़ाव जाँच */
-  fetch(CFG.url+'/rest/v1/tw_farmers?select=id&limit=1',{ headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key } })
+  serverFetch(CFG.url+'/rest/v1/tw_farmers?select=id&limit=1')
     .then(function(r){
       var b=$('netBadge');
       if(r.ok){ b.textContent='सर्वर जुड़ा ✅'; b.classList.remove('off'); }

@@ -553,6 +553,8 @@ tr.total-row td{ background:rgba(216,164,65,.14); font-weight:800; color:var(--g
 .fc-amt b{ display:block; font-family:var(--font-ser); font-size:17px; color:var(--red); }
 .fc-amt span{ font-size:10.5px; color:var(--ink-3); font-weight:600; }
 .fc-amt.clear b{ color:var(--green-2); }
+.farmer-delete-link{ margin-top:9px; padding:5px 9px; font-size:11px; }
+.farmer-row-actions{ display:inline-flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
 
 
 .crop-card{
@@ -955,7 +957,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
 
 </style>
-<meta name="build" content="2026-12-10 12:59">
+<meta name="build" content="2026-12-18 16:35">
 </head>
 <body>
 
@@ -1256,6 +1258,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       farmers: [], fields: [], entries: [], payments: [],
       openings: [], salaryPayments: [],
       drivers: [], attendance: [], diesel: [], maintenance: [], bookings: [],
+      deletions: [],
       settings: { slips: true, voiceReminder: true, theme: 'paper', demo: true, owner: 'संजय यादव' }
     };
   }
@@ -1290,10 +1293,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const old = TW.db || {};
     const keepSheet = (old.settings && old.settings.sheet) ? old.settings.sheet : null;
     const keepRegion = old.region ? old.region : null;
+    const keepDeletions = Array.isArray(old.deletions) ? old.deletions.slice() : [];
     TW.db = withSeed ? seedDB() : emptyDB();
     TW.db.settings.demo = !!withSeed;
     if (keepSheet) TW.db.settings.sheet = keepSheet;      // Sheet कनेक्शन कभी नहीं टूटे
     if (keepRegion) TW.db.region = keepRegion;            // क्षेत्र/गुणक भी बना रहे
+    TW.db.deletions = keepDeletions;
+    TW.db.deletions.slice().forEach((d) => { if (TW.purgeDeletion) TW.purgeDeletion(d); });
     TW.save(true);
   };
   TW.exportJSON = function () {
@@ -1345,7 +1351,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.importJSON = function (text) {
     const d = JSON.parse(text);
     if (!d || !Array.isArray(d.farmers)) throw new Error('गलत फ़ाइल');
-    TW.db = d; TW.save(true); return true;
+    const currentDeletions = TW.db && Array.isArray(TW.db.deletions) ? TW.db.deletions : [];
+    TW.db = d;
+    TW.db.deletions = currentDeletions.concat(Array.isArray(TW.db.deletions) ? TW.db.deletions : []);
+    TW.db.deletions.slice().forEach((d) => { if (TW.applyDeletion) TW.applyDeletion(d); });
+    TW.save(true); return true;
   };
 
   TW.farmerById = (id) => TW.db.farmers.find((f) => f.id === id) || null;
@@ -1437,6 +1447,120 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const ids = (TW.db.farmers || []).filter((x) => TW.normName(x.name) === n).map((x) => x.id);
     return ids.length ? ids : [id];
   };
+
+  const DELETE_LOCAL = { farmers: 'farmers', diary: 'entries', payments: 'payments', opening: 'openings', bookings: 'bookings' };
+  const uniqueIds = (v) => Array.from(new Set((Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]))
+    .filter((x) => x != null && String(x)).map((x) => String(x))));
+
+  function normalizeDeletion(d) {
+    if (!d) return null;
+    const farmerIds = uniqueIds(d.farmerIds && d.farmerIds.length ? d.farmerIds : d.farmerId);
+    if (!farmerIds.length) return null;
+    const deletedAt = Number(d.deletedAt) || 0;
+    const rows = {};
+    Object.keys(DELETE_LOCAL).forEach((t) => { rows[t] = uniqueIds(d.rows && d.rows[t]); });
+    return {
+      id: String(d.id || ('farmer_' + farmerIds.slice().sort().join('_'))),
+      farmerId: String(d.farmerId || farmerIds[0]),
+      farmerIds: farmerIds,
+      name: String(d.name || ''), nameKey: String(d.nameKey || TW.normName(d.name || '')),
+      deletedAt: deletedAt, updatedAt: Number(d.updatedAt) || deletedAt,
+      rows: rows
+    };
+  }
+
+  TW.deletionForRow = function (table, row) {
+    if (!row || table === 'deletions' || !DELETE_LOCAL[table]) return null;
+    const id = String(row.id || '');
+    const farmerId = String(row.farmerId || row.farmer_id || '');
+    const list = (TW.db && Array.isArray(TW.db.deletions) ? TW.db.deletions : []);
+    for (const raw of list) {
+      const d = normalizeDeletion(raw);
+      if (!d) continue;
+      const farmerHit = table === 'farmers' ? d.farmerIds.indexOf(id) >= 0 : d.farmerIds.indexOf(farmerId) >= 0;
+      if (farmerHit || (d.rows[table] || []).indexOf(id) >= 0) return d;
+    }
+    return null;
+  };
+  TW.isFarmerDeleted = (id) => !!TW.deletionForRow('farmers', { id: id });
+  TW.deletionAffectsTable = function (table) {
+    if (!DELETE_LOCAL[table] || !TW.db || !Array.isArray(TW.db.deletions)) return false;
+    return TW.db.deletions.some((d) => !!normalizeDeletion(d));
+  };
+
+  TW.purgeDeletion = function (input) {
+    const d = normalizeDeletion(input);
+    if (!d || !TW.db) return 0;
+    let removed = 0;
+    Object.keys(DELETE_LOCAL).forEach((t) => {
+      const key = DELETE_LOCAL[t];
+      const arr = Array.isArray(TW.db[key]) ? TW.db[key] : [];
+      const rowIds = d.rows[t] || [];
+      TW.db[key] = arr.filter((r) => {
+        const id = String(r && r.id || '');
+        const farmerId = String(r && (r.farmerId || r.farmer_id) || '');
+        const hit = rowIds.indexOf(id) >= 0 ||
+          (t === 'farmers' ? d.farmerIds.indexOf(id) >= 0 : d.farmerIds.indexOf(farmerId) >= 0);
+        if (hit) removed++;
+        return !hit;
+      });
+    });
+    TW.db.fields = (TW.db.fields || []).filter((f) => {
+      const hit = d.farmerIds.indexOf(String(f && f.farmerId || '')) >= 0;
+      if (hit) removed++;
+      return !hit;
+    });
+    return removed;
+  };
+
+  TW.applyDeletion = function (input) {
+    const d = normalizeDeletion(input);
+    if (!d || !TW.db) return 0;
+    TW.db.deletions = Array.isArray(TW.db.deletions) ? TW.db.deletions : [];
+    const idx = TW.db.deletions.findIndex((x) => { const n = normalizeDeletion(x); return n && n.id === d.id; });
+    let changed = 0, effective = d;
+    if (idx < 0) {
+      TW.db.deletions.push(d); changed = 1;
+    } else {
+      const ex = normalizeDeletion(TW.db.deletions[idx]);
+      const before = JSON.stringify(ex);
+      const newer = d.updatedAt >= ex.updatedAt;
+      const merged = newer ? Object.assign({}, ex, d) : Object.assign({}, d, ex);
+      merged.farmerIds = uniqueIds((ex.farmerIds || []).concat(d.farmerIds || []));
+      merged.rows = {};
+      Object.keys(DELETE_LOCAL).forEach((t) => {
+        merged.rows[t] = uniqueIds(((ex.rows && ex.rows[t]) || []).concat((d.rows && d.rows[t]) || []));
+      });
+      merged.updatedAt = Math.max(Number(ex.updatedAt) || 0, Number(d.updatedAt) || 0);
+      effective = normalizeDeletion(merged);
+      TW.db.deletions[idx] = effective;
+      if (JSON.stringify(effective) !== before) changed = 1;
+    }
+    return changed + TW.purgeDeletion(effective);
+  };
+
+  TW.deleteFarmer = function (id) {
+    const f = TW.farmerById(id);
+    if (!f) return null;
+    const farmerIds = uniqueIds(TW.sameNameIds(id).concat([id]));
+    const inGroup = (r) => farmerIds.indexOf(String(r && r.farmerId || '')) >= 0;
+    const now = Date.now();
+    const rows = {
+      farmers: farmerIds.slice(),
+      diary: (TW.db.entries || []).filter(inGroup).map((r) => r.id),
+      payments: (TW.db.payments || []).filter(inGroup).map((r) => r.id),
+      opening: (TW.db.openings || []).filter(inGroup).map((r) => r.id),
+      bookings: (TW.db.bookings || []).filter(inGroup).map((r) => r.id)
+    };
+    const d = normalizeDeletion({
+      id: 'farmer_' + farmerIds.slice().sort().join('_'), farmerId: id, farmerIds: farmerIds,
+      name: f.name, nameKey: TW.normName(f.name), deletedAt: now, updatedAt: now, rows: rows
+    });
+    TW.applyDeletion(d);
+    TW.save(true);                 /* localStorage तुरंत + auto-sync schedule */
+    return (TW.db.deletions || []).find((x) => x && x.id === d.id) || d;
+  };
+
   TW.farmerName = (id) => { const f = TW.farmerById(id); return f ? f.name : 'अज्ञात'; };
   TW.fieldsOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.fields.filter((x) => ids.indexOf(x.farmerId) >= 0 && !x.archived); };
   TW.entriesOf = (fid) => { const ids = TW.idsOf(fid); return TW.db.entries.filter((e) => ids.indexOf(e.farmerId) >= 0).sort(TW.sortEntries); };
@@ -1446,9 +1570,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   TW.findFarmer = (name) => {
     const n = String(name || '').trim().toLowerCase();
     if (!n) return null;
-    let f = TW.db.farmers.find((x) => x.name.toLowerCase() === n);
+    const active = (TW.db.farmers || []).filter((x) => !TW.isFarmerDeleted(x.id));
+    let f = active.find((x) => x.name.toLowerCase() === n);
     if (f) return f;
-    f = TW.db.farmers.find((x) => x.name.toLowerCase().includes(n) || n.includes(x.name.toLowerCase()));
+    f = active.find((x) => x.name.toLowerCase().includes(n) || n.includes(x.name.toLowerCase()));
     return f || null;
   };
   TW.ensureFarmer = (name, phone, village) => {
@@ -1468,6 +1593,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     }
     const used = {};
     (TW.db.farmers || []).forEach((x) => { if (x && x.id) used[String(x.id).toUpperCase()] = 1; });
+    (TW.db.deletions || []).forEach((d) => {
+      const ids = Array.isArray(d.farmerIds) && d.farmerIds.length ? d.farmerIds : [d.farmerId];
+      ids.forEach((x) => { if (x) used[String(x).toUpperCase()] = 1; });
+    });
     let n = 1, id = '';
     do { id = 'K' + String(n).padStart(3, '0'); n++; } while (used[id]);
     const f = TW.touch({ id: id, name: String(name).trim(), phone: phone || '', village: village || '', note: '', createdAt: Date.now() });
@@ -1882,8 +2011,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
   TW.boot = function () {
     TW.db = TW.load() || seedDB();
+    TW.db.deletions = Array.isArray(TW.db.deletions) ? TW.db.deletions : [];
+    var deletedRows = 0;
+    TW.db.deletions.slice().forEach((d) => { deletedRows += TW.purgeDeletion(d); });
     var purged = TW.purgeDemo();
-    if (purged) { try { TW.save(true); } catch (e) {} }
+    if (purged || deletedRows) { try { TW.save(true); } catch (e) {} }
     try { if (TW.sweepTestData()) { /* सफ़ाई हो गई */ } } catch (e) {}
     TW.save(true);
   };
@@ -3730,6 +3862,18 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   const stamp = (row) => { row.updatedAt = Date.now(); return row; };
 
   const TABLES = {
+    deletions: {
+      sheet: 'हटाए_गए_किसान', label: 'स्थायी डिलीट मार्कर', icon: '🗑️',
+      local: () => TW.db.deletions || (TW.db.deletions = []),
+      toRow(d) {
+        return stamp({
+          id: d.id, farmerId: d.farmerId, farmerIds: d.farmerIds || [d.farmerId],
+          name: d.name || '', nameKey: d.nameKey || '', deletedAt: Number(d.deletedAt) || 0,
+          rows: d.rows || {}
+        });
+      },
+      fromRow(r) { return Object.assign({}, r); }
+    },
     farmers: {
       sheet: 'किसान_सूची', label: 'किसान सूची', icon: '👨‍🌾',
       cols: { id: 1, name: 2, mobile: 3, village: 4, farm_name: 5, acres: 6, status: 8, note: 9 },
@@ -4415,6 +4559,32 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.sbRead = sbRead;
 
+  async function sbReadDeletionMarkers(c) {
+    const out = [];
+    let after = '';
+    for (let page = 0; page < 1000; page++) {
+      const url = c.url + '/rest/v1/' + c.table + '?select=id,data&tbl=eq.deletions&order=id.asc&limit=1000'
+        + (after ? '&id=gt.' + encodeURIComponent(after) : '');
+      const r = await sbFetch(c, url, {});
+      if (!r.ok) {
+        let j = null; try { j = await r.json(); } catch (e) {}
+        throw new Error(sbErrMsg(r.status, j));
+      }
+      const arr = await r.json();
+      if (!Array.isArray(arr)) throw new Error('delete marker list का जवाब सही नहीं है');
+      if (!arr.length) return out;
+      arr.forEach((x) => {
+        if (!x || !x.id || !x.data) throw new Error('delete marker list अधूरी है');
+        out.push(x.data);
+      });
+      const last = String(arr[arr.length - 1].id || '');
+      if (!last || last === after) throw new Error('delete marker pagination रुकी');
+      after = last;
+    }
+    throw new Error('delete marker list बहुत बड़ी है — sync सुरक्षा के लिए रुका');
+  }
+  S.sbReadDeletionMarkers = sbReadDeletionMarkers;
+
   async function sbReadAll(c) {
     const url = c.url + '/rest/v1/' + c.table + '?select=data,tbl';
     const r = await sbFetch(c, url, {});
@@ -4705,12 +4875,29 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     return Math.round(r * 100) / 100;
   }
 
-  const MIRROR_TABLES = ['farmers', 'diary', 'payments', 'expenses', 'drivers',
+  const MIRROR_TABLES = ['deletions', 'farmers', 'diary', 'payments', 'expenses', 'drivers',
     'attendance', 'salary_payments', 'bookings', 'evening', 'rate_card', 'settings', 'opening'];
 
-  async function fbWriteMirror(c, table, def, rows) {
+  function deletionMatch(table, row) {
+    if (!row || !TW.deletionForRow) return null;
+    const direct = TW.deletionForRow(table, row);
+    if (direct) return direct;
+    const def = TABLES[table];
+    if (!def || !def.fromRow) return null;
+    try { return TW.deletionForRow(table, def.fromRow(row)); } catch (e) { return null; }
+  }
+
+  async function fbWriteMirror(c, table, def, rows, purgeDeleted) {
     const mir = {};
-    let n = 0;
+    let n = 0, purged = 0;
+    if (purgeDeleted) {
+      const old = await fbJSON(c, fbPath('mirror/' + table) + '.json', { timeout: 20000 });
+      if (!old.ok) throw new Error(fbErr(old));
+      const existing = (old.data && typeof old.data === 'object') ? old.data : {};
+      Object.keys(existing).forEach((key) => {
+        if (deletionMatch(table, existing[key])) { mir[key] = null; purged++; }
+      });
+    }
     for (const r of (rows || [])) {
       let row = null;
       try { row = def.toRow(r); } catch (e) { row = null; }
@@ -4719,18 +4906,21 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       mir[fbSafeKey(row.id, n)] = row;
       n++;
     }
-    await fbJSON(c, fbPath('mirror/' + table) + '.json', {
+    const r = await fbJSON(c, fbPath('mirror/' + table) + '.json', {
       timeout: 30000,
-      fetchOpts: { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mir) }
+      fetchOpts: { method: purgeDeleted ? 'PATCH' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mir) }
     });
+    if (!r.ok) throw new Error(fbErr(r));
+    return { ok: n, purged: purged };
   }
 
   async function fbWriteManifest(c) {
     const m = {
-      app: 'TRACTOR WALA', version: '2.2', id: vault().id,
+      app: 'TRACTOR WALA', version: '2.3', id: vault().id,
       updated: new Date().toISOString(),
       tables: MIRROR_TABLES,
       schema: {
+        deletions: ['id', 'farmerId', 'farmerIds', 'name', 'nameKey', 'deletedAt', 'updatedAt', 'rows'],
         farmers: ['id', 'name', 'mobile', 'village', 'farm_name', 'acres', 'status', 'note'],
         diary: ['id', 'seq_no', 'date', 'time', 'farmer', 'farmer_id', 'farm_name', 'crop', 'work',
           'unit', 'qty', 'rate_manual', 'cash', 'online', 'bill', 'total_paid', 'due', 'season', 'note'],
@@ -4787,10 +4977,23 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.fbPullAll = fbPullAll;
 
-  async function fbPushTable(table, rows) {
+  async function fbPushTable(table, rows, purgeDeleted) {
     const c = cfg().firebase;
     const body = {};
-    let i = 0;
+    let i = 0, purged = 0;
+    if (purgeDeleted) {
+      const old = await fbJSON(c, fbPath(table) + '.json', { timeout: 20000 });
+      if (!old.ok) throw new Error(fbErr(old));
+      const existing = (old.data && typeof old.data === 'object') ? old.data : {};
+      for (const key of Object.keys(existing)) {
+        const v = existing[key];
+        let row = null;
+        if (v && typeof v === 'object' && typeof v.e === 'string') {
+          try { row = JSON.parse(await decText(v.e)); } catch (e) { row = null; }
+        } else if (v && typeof v === 'object') row = v;
+        if (deletionMatch(table, row)) { body[key] = null; purged++; }
+      }
+    }
     for (const row of rows) {
       const key = fbSafeKey(row.id, i++);
       body[key] = { e: await encText(JSON.stringify(row)) };
@@ -4800,9 +5003,9 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       fetchOpts: { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     });
     if (!r.ok) throw new Error(fbErr(r));
-    return { ok: rows.length, bad: [] };
+    return { ok: rows.length, bad: [], purged: purged };
   }
-  async function fbPullTable(table) {
+  async function fbPullTable(table, strict) {
     const c = cfg().firebase;
     const r = await fbJSON(c, fbPath(table) + '.json', { timeout: 15000 });
     if (!r.ok) throw new Error(fbErr(r));
@@ -4812,8 +5015,16 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const v = d[k];
       let row = null;
       if (v && typeof v === 'object' && typeof v.e === 'string') {
-        try { row = JSON.parse(await decText(v.e)); } catch (e) { row = null; }
+        try {
+          const plain = await decText(v.e);
+          if (!plain) throw new Error('empty plaintext');
+          row = JSON.parse(plain);
+        } catch (e) {
+          if (strict) throw new Error('Delete marker पढ़ा/खोला नहीं जा सका — sync रुका');
+          row = null;
+        }
       } else if (v && typeof v === 'object') row = v;      /* पुराना (सादा) फ़ॉर्मैट */
+      else if (strict && v != null) throw new Error('Delete marker का format सही नहीं है');
       if (row) { if (!row.id) row.id = k; out.push(row); }
     }
     return out;
@@ -4862,13 +5073,45 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   }
   S.buildPayload = buildPayload;
 
-  async function push(only) {
+  async function preflightDeletionMarkers(c, doFb, doSb) {
+    const out = { changed: 0, errors: { firebase: '', supabase: '' } };
+    if (doFb) {
+      try {
+        const rows = await fbPullTable('deletions', true);
+        out.changed += mergeTable('deletions', rows);
+      } catch (e) { out.errors.firebase = e.message || String(e); }
+    }
+    if (doSb) {
+      try {
+        const rows = await sbReadDeletionMarkers(c.supabase);
+        out.changed += mergeTable('deletions', rows);
+      } catch (e) { out.errors.supabase = e.message || String(e); }
+    }
+    return out;
+  }
+
+  async function pushNow(only) {
     const c = cfg();
+    const dirtyVersion = S.dirtyVersion || 0;
     const doFb = c.firebase.on;
     const doSb0 = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
-    if (!doFb && !doSb0) { log('कोई बैकएंड जुड़ा नहीं है', 'warn'); return { ok: false }; }
+    if (!doFb && !doSb0) {
+      log('कोई बैकएंड जुड़ा नहीं है', 'warn');
+      return { ok: false, firebase: { ok: 0, bad: 0, purged: 0, err: 'कोई बैकएंड जुड़ा नहीं है' },
+        supabase: { ok: 0, bad: 0, err: 'कोई बैकएंड जुड़ा नहीं है' } };
+    }
     if (doFb && !fbAuthUser()) {
       try { await fbAutoAuth(); } catch (e) {}
+    }
+    const pre = await preflightDeletionMarkers(c, doFb, doSb0);
+    const preRes = { firebase: { ok: 0, bad: 0, purged: 0, err: pre.errors.firebase },
+      supabase: { ok: 0, bad: 0, err: pre.errors.supabase }, preflightChanged: pre.changed };
+    if (pre.errors.firebase) S.state.firebase = { on: true, state: 'err', msg: pre.errors.firebase };
+    if (pre.errors.supabase) S.state.supabase = { on: true, state: 'err', msg: pre.errors.supabase };
+    if (pre.changed) { try { TW.save(true, true); } catch (e) {} }
+    if (pre.errors.firebase || pre.errors.supabase) {
+      S.dirty = true; paintPill();
+      return preRes;
     }
     const allTables = Object.keys(TABLES);
     let tables = only ? [only] : allTables;
@@ -4883,32 +5126,32 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         tables = changed;
       }
     }
-    const res = { firebase: { ok: 0, bad: 0, err: '' },
+    const res = { firebase: { ok: 0, bad: 0, purged: 0, err: '' },
       supabase: { ok: 0, bad: 0, err: '' } };
     const doSb = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
 
     for (const t of tables) {
       const def = TABLES[t]; if (!def) continue;
-      let rows = [];
-      try { rows = def.local() || []; } catch (e) { continue; }
+      let localRows = [];
+      try { localRows = def.local() || []; } catch (e) { continue; }
+      const purgeDeleted = TW.deletionAffectsTable ? TW.deletionAffectsTable(t) : false;
+      let rows = localRows.filter((r) => !(TW.deletionForRow && TW.deletionForRow(t, r)));
+      if (!cfg().includeDemo) rows = rows.filter((r) => !(r && r.demo));
       let payload = buildPayload(def, rows);
-      if (!cfg().includeDemo) {
-        const ids = {};
-        rows.forEach((r) => { if (r && r.demo) ids[r.id] = 1; });
-        payload = payload.filter((p) => !ids[p.id]);
-      }
-      if (!payload.length) continue;
+      if (TW.deletionForRow) payload = payload.filter((p) => !TW.deletionForRow(t, p));
+      if (!payload.length && !purgeDeleted) continue;
       pushed[t] = pushed[t] || {};
 
       if (doFb) {
         S.state.firebase.state = 'busy'; paintPill();
         try {
-          const r = await fbPushTable(t, payload);
+          const r = await fbPushTable(t, payload, purgeDeleted);
           res.firebase.ok += r.ok; res.firebase.bad += r.bad.length;
+          res.firebase.purged += r.purged || 0;
           if (r.bad.length) res.firebase.err = r.bad.join(', ');
-          sigFb[t] = tableSig(t);            /* लिखा गया → अब बदला हुआ नहीं */
+          await fbWriteMirror(c.firebase, t, def, rows, purgeDeleted);
+          sigFb[t] = tableSig(t);            /* encrypted + mirror दोनों लिखे गए */
           S.state.firebase = { on: true, state: 'ok', msg: '✓ ' + r.ok + ' पंक्ति' };
-          try { await fbWriteMirror(c.firebase, t, def, rows); } catch (e) {}
         } catch (e) {
           res.firebase.err = e.message; S.state.firebase = { on: true, state: 'err', msg: e.message };
           log('Firebase लिखना रुका: ' + e.message, 'err');
@@ -4916,7 +5159,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         paintPill();
       }
 
-      if (doSb) {
+      if (doSb && payload.length) {
         S.state.supabase.state = 'busy'; paintPill();
         try {
           const full = payload.filter((p) => cfg().includeDemo || !p.demo);
@@ -4932,10 +5175,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           log('Supabase लिखना रुका: ' + e.message, 'err');
         }
         paintPill();
+      } else if (doSb) {
+        sigSb[t] = tableSig(t);
       }
 
     }
-    if (doFb && res.firebase.ok) {
+    const fbChanged = res.firebase.ok + res.firebase.purged;
+    if (doFb && fbChanged) {
       try {
         await fbJSON(c.firebase, fbPath('_meta') + '.json', {
           timeout: 10000,
@@ -4944,20 +5190,38 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         });
       } catch (e) {}
     }
-    if (doFb && res.firebase.ok) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
+    if (doFb && fbChanged) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
     saveCfg({ lastPush: Date.now() });
-    const any = res.firebase.ok + (res.supabase ? res.supabase.ok : 0);
+    const any = fbChanged + (res.supabase ? res.supabase.ok : 0);
     if (any) {
       log('भेजा गया — Firebase: ' + res.firebase.ok
+        + (res.firebase.purged ? ' · पुरानी हटाई: ' + res.firebase.purged : '')
         + (res.supabase ? ' · Supabase: ' + res.supabase.ok : '') + ' पंक्ति', 'ok');
     }
+    const failed = (doFb && !!res.firebase.err) || (doSb && !!(res.supabase && res.supabase.err));
+    if (failed) S.dirty = true;
+    else if (!only && (S.dirtyVersion || 0) === dirtyVersion) S.dirty = false;
     return res;
+  }
+  let pushTail = Promise.resolve();
+  function push(only) {
+    const run = pushTail.then(() => pushNow(only), () => pushNow(only));
+    pushTail = run.catch(() => {});
+    return run;
   }
   S.push = push;
 
   function mergeTable(t, rows) {
     const def = TABLES[t]; if (!def) return 0;
     let changed = 0;
+
+    if (t === 'deletions') {
+      (rows || []).forEach((rw) => {
+        const obj = def.fromRow(rw);
+        if (obj && TW.applyDeletion) changed += TW.applyDeletion(obj);
+      });
+      return changed;
+    }
 
     if (t === 'rate_card') {
       (TW.IMPLEMENTS || []).forEach((im) => {
@@ -4993,6 +5257,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       const obj = def.fromRow(rw); if (!obj) return;
       if (!obj.id) return;
       if (t === 'farmers' && !String(obj.name || '').trim()) return;
+      const deleted = TW.deletionForRow ? TW.deletionForRow(t, obj) : null;
+      if (deleted) {
+        if (TW.applyDeletion) changed += TW.applyDeletion(deleted);
+        return;
+      }
       let ex = byId[obj.id];
 
       if (!ex && obj.name) ex = local.find((x) => x.name && x.name === obj.name);
@@ -5029,7 +5298,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         if (rts > 0) fresh.updatedAt = rts;
         if (t === 'expenses') {
           if (fresh.type === 'डीजल') TW.db.diesel.push(fresh); else TW.db.maintenance.push(fresh);
-        } else if (t === 'openings') { TW.db.openings = TW.db.openings || []; TW.db.openings.push(fresh); }
+        } else if (t === 'opening') { TW.db.openings = TW.db.openings || []; TW.db.openings.push(fresh); }
         else if (t === 'salary_payments') { TW.db.salaryPayments = TW.db.salaryPayments || []; TW.db.salaryPayments.push(fresh); }
         else if (t === 'diary') { TW.db.entries.push(fresh); }
         else if (t === 'payments') { TW.db.payments.push(fresh); }
@@ -5058,30 +5327,35 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (doFb) {
       S.state.firebase.state = 'busy'; paintPill();
       try {
-        let denied = [];
-        if (only) {
-          for (const t of tables) {
-            try {
-              const rows = await fbPullTable(t);
-              if (!rows.length) continue;
-              changed += mergeTable(t, rows);
-            } catch (e2) { denied.push(t); }
-          }
-        } else {
-          try {
-            const byTbl = await fbPullAll();
-            for (const t of tables) {
-              const rows = byTbl[t] || [];
-              if (!rows.length) continue;
-              changed += mergeTable(t, rows);
-            }
-          } catch (e2) {
-            for (const t of tables) {
+        const denied = [];
+        let markerRows = [];
+        try {
+          markerRows = await fbPullTable('deletions', true);
+        } catch (e2) { denied.push('deletions'); }
+        if (!denied.length) {
+          changed += mergeTable('deletions', markerRows);
+          const otherTables = tables.filter((t) => t !== 'deletions');
+          if (only) {
+            for (const t of otherTables) {
               try {
                 const rows = await fbPullTable(t);
-                if (!rows.length) continue;
-                changed += mergeTable(t, rows);
-              } catch (e3) { denied.push(t); }
+                if (rows.length) changed += mergeTable(t, rows);
+              } catch (e2) { denied.push(t); }
+            }
+          } else if (otherTables.length) {
+            try {
+              const byTbl = await fbPullAll();
+              for (const t of otherTables) {
+                const rows = byTbl[t] || [];
+                if (rows.length) changed += mergeTable(t, rows);
+              }
+            } catch (e2) {
+              for (const t of otherTables) {
+                try {
+                  const rows = await fbPullTable(t);
+                  if (rows.length) changed += mergeTable(t, rows);
+                } catch (e3) { denied.push(t); }
+              }
             }
           }
         }
@@ -5106,7 +5380,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       S.state.supabase.state = 'busy'; paintPill();
       let sbErr = '';
       try {
-        const byTbl = await sbReadAll(c.supabase);   /* एक ही कॉल — सारी टेबल */
+        const deletionRows = await sbReadDeletionMarkers(c.supabase);
+        const byTbl = { deletions: deletionRows || [] };
+        if (!only || only !== 'deletions') Object.assign(byTbl, await sbReadAll(c.supabase));
+        byTbl.deletions = deletionRows || [];       /* bulk की अधूरी list को replace करो */
+        if (only && only !== 'deletions') changed += mergeTable('deletions', byTbl.deletions);
         for (const t of tables) {
           try {
             const rows = byTbl[t] || [];
@@ -5166,6 +5444,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const c = cfg();
     if (!c.auto) return;
     S.dirty = true;
+    S.dirtyVersion = (S.dirtyVersion || 0) + 1;
     S.scheduleAuto();
   };
   S.scheduleAuto = function () {
@@ -5185,6 +5464,12 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (!c.auto) return;
     if (!c.firebase.on && !(c.supabase && c.supabase.on)) return;
     if (typeof document !== 'undefined' && document.hidden) return;   /* फ़ोन जेब में हो तो रुको */
+    if (S.dirty) {
+      try {
+        const r = await push();
+        if (!r || (r.firebase && r.firebase.err) || (r.supabase && r.supabase.err)) return;
+      } catch (e) { return; }
+    }
     tickCount++;
     try { await sbHeartbeat(false); } catch (e) {}
     const full = (tickCount % 5 === 0);   /* हर 50 सेकंड में एक बार पूरा पुल (सुरक्षा जाल) */
@@ -5261,7 +5546,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         log('Firebase से अपने आप जुड़ गया ✅ — हिसाब अब लाइव सुरक्षित है', 'ok');
         paintPill();
         S.startAuto();
-        setTimeout(() => pull().catch(() => {}), 900);
       } catch (e) {
         S.state.firebase = { on: true, state: 'err', msg: e.message };
         log('Firebase से जुड़ नहीं पाया: ' + e.message + ' — सेटिंग्स → Firebase देखें', 'err');
@@ -5804,6 +6088,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             (x.fs.length > 1 ? ' · ' + x.fs.length + ' खाते' : '') + '</div>' +
             '<div class="fc-sub">कुल बिल ' + TW.money(x.st.billed) + ' · जमा ' + TW.money(x.st.paid) + '</div>' +
             seasonBlock(x.seasons) +
+            '<button type="button" class="btn btn-sm btn-red farmer-delete-link" data-act="farmer-del" data-id="' + x.f.id + '" title="किसान और linked डेटा हमेशा के लिए मिटाएँ">' +
+              U.svg('trash') + 'हमेशा मिटाएँ</button>' +
             '</div>' +
             '<div class="fc-amt' + (x.st.pending <= 0.5 ? ' clear' : '') + '"><b>' + TW.money(x.st.pending) + '</b><span>' + (x.st.pending > 0.5 ? 'बकाया' : 'चुक गया') + '</span></div>' +
             '</div>';
@@ -5817,9 +6103,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
             '<div class="kv done-kv"><span><b>' + TW.esc(x.name) + '</b> <span class="tag green">हिसाब पूरा</span>' +
             '<small style="color:var(--ink-3)"> · ' + TW.esc(x.doneAt ? TW.fmtDateFull(x.doneAt) : '') + '</small>' +
             ' · बिल ' + TW.money(x.st.billed) + '</span>' +
-            '<span class="row" style="gap:6px">' +
+            '<span class="row farmer-row-actions" style="gap:6px">' +
             '<button class="btn btn-sm" data-act="farmer-open" data-id="' + x.f.id + '">खोलें</button>' +
             '<button class="btn btn-sm btn-green" data-act="farmer-clear" data-id="' + x.f.id + '">' + U.svg('check') + 'हिसाब क्लियर करो</button>' +
+            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + x.f.id + '">' + U.svg('trash') + 'मिटाएँ</button>' +
             '</span></div>').join('') + '</div></div>';
       }
 
@@ -5828,17 +6115,19 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('check') + '✅ हिसाब क्लियर (' + cleared.length + ')</div>' +
           '<div class="card-sub">हिसाब पूरा हो गया — खाता और खेत दोनों क्लियर। चाहें तो वापस ला सकते हैं।</div></div>' +
           '<div class="stack" style="gap:7px">' + cleared.map((f) =>
-            '<div class="kv"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)"> · ' + TW.esc(f.village || '') + '</small>' +
+            '<div class="kv" style="flex-wrap:wrap"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)"> · ' + TW.esc(f.village || '') + '</small>' +
             ' <span class="tag green">क्लियर</span></span>' +
-            '<button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button></div>').join('') + '</div></div>';
+            '<span class="farmer-row-actions"><button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button>' +
+            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + f.id + '">' + U.svg('trash') + 'हमेशा मिटाएँ</button></span></div>').join('') + '</div></div>';
       }
 
       if (archived.length) {
         html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('trash') + 'हटाए गए खाते (' + archived.length + ')</div>' +
           '<div class="card-sub">डेटा सर्वर पर सुरक्षित है — यहाँ से वापस ला सकते हैं</div></div>' +
           '<div class="stack" style="gap:7px">' + archived.map((f) =>
-            '<div class="kv"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)">' + TW.esc(f.village || '') + '</small></span>' +
-            '<button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button></div>').join('') + '</div></div>';
+            '<div class="kv" style="flex-wrap:wrap"><span><b>' + TW.esc(f.name) + '</b> <small style="color:var(--ink-3)">' + TW.esc(f.village || '') + '</small></span>' +
+            '<span class="farmer-row-actions"><button class="btn btn-sm" data-act="farmer-restore" data-id="' + f.id + '">वापस लाओ</button>' +
+            '<button class="btn btn-sm btn-red" data-act="farmer-del" data-id="' + f.id + '">' + U.svg('trash') + 'हमेशा मिटाएँ</button></span></div>').join('') + '</div></div>';
       }
 
       html += '</div>';
@@ -5853,7 +6142,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           tm = setTimeout(() => { V.khata.q = s.value; TW.app.refresh(); setTimeout(() => { const el = document.getElementById('khataSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 30); }, 300);
         });
       }
-      root.querySelectorAll('[data-open-farmer]').forEach((el) => el.addEventListener('click', () => TW.app.openFarmer(el.dataset.openFarmer)));
+      root.querySelectorAll('[data-open-farmer]').forEach((el) => el.addEventListener('click', (ev) => {
+        if (ev.target.closest && ev.target.closest('[data-act]')) return;
+        TW.app.openFarmer(el.dataset.openFarmer);
+      }));
       bindCommon(root);
     }
   };
@@ -5899,7 +6191,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         '<button class="btn" data-act="profile-settle" data-id="' + id + '">' + U.svg('check') + 'पूरा हिसाब चुकाएँ</button>' +
         '<button class="btn ' + (di.done ? 'btn-ghost' : 'btn-green') + '" data-act="farmer-done" data-id="' + id + '">' + U.svg('check') + (di.done ? 'फिर से चालू करें' : 'हिसाब पूरा करें ✅') + '</button>' +
         '<button class="btn btn-green" data-act="farmer-clear" data-id="' + id + '">' + U.svg('check') + 'हिसाब क्लियर करो</button>' +
-        '<button class="btn btn-red" data-act="profile-close" data-id="' + id + '">' + U.svg('trash') + 'खाता बंद करें</button>' +
+        '<button class="btn btn-red" data-act="profile-close" data-id="' + id + '">' + U.svg('trash') + 'किसान मिटाएँ / खाता बंद करें</button>' +
         '</div>';
 
       if (seasonRows.length) {
@@ -8017,18 +8309,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         }, 'हाँ, क्लियर करो', false);
     },
     'farmer-del': function (el) {
-      const id = el.dataset.id;
-      const f = TW.farmerById(id);
-      const st = TW.farmerStats(TW.sameNameIds(id), 'all');
-      U.confirm('खाता हटाएँ?',
-        '<b>' + TW.esc(f ? f.name : '') + '</b> का खाता ऐप से हट जाएगा।' +
-        '<br>डेटा सर्वर पर सुरक्षित रहेगा — "हटाए गए खाते" से वापस ला सकते हैं।' +
-        '<br><br>कुल बिल ' + TW.money(st.billed) + ' · ' + st.count + ' काम',
-        () => {
-          TW.setArchived(id, true);
-          U.toast('खाता हटा दिया — वापस ला सकते हैं', 'ok');
-          app.render();
-        }, 'हाँ, हटाओ', true);
+      app.actions['profile-close'](el);
     },
     'farmer-restore': function (el) {
       TW.setArchived(el.dataset.id, false);
@@ -8054,14 +8335,23 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     'profile-close': function (el) {
       const id = el.dataset.id;
       const f = TW.farmerById(id);
-      const st = TW.farmerStats(id, 'all');
+      if (!f) { U.toast('किसान का खाता नहीं मिला', 'err'); return; }
+      const ids = TW.sameNameIds(id);
+      const st = TW.farmerStats(ids, 'all');
+      const count = (key) => (TW.db[key] || []).filter((r) => ids.indexOf(r.farmerId) >= 0).length;
+      const payments = count('payments'), openings = count('openings'), bookings = count('bookings');
+      const fields = (TW.db.fields || []).filter((r) => ids.indexOf(r.farmerId) >= 0).length;
       const m = U.modal({
-        title: 'खाता बंद करें — ' + (f ? f.name : ''),
-        body: '<div class="note-box">इस किसान का कुल बिल ' + TW.money(st.billed) + ' · जमा ' + TW.money(st.paid) + ' · बकाया ' + TW.money(st.pending) + '</div>' +
+        title: 'किसान मिटाएँ या खाता बंद करें — ' + TW.esc(f.name),
+        body: '<div class="note-box">कुल बिल ' + TW.money(st.billed) + ' · जमा ' + TW.money(st.paid) + ' · बकाया ' + TW.money(st.pending) + '</div>' +
+          '<div class="note-box" style="margin-top:10px;border-left-color:var(--red)"><b>स्थायी delete में ये सब हटेगा:</b>' +
+          '<br>• किसान' + (ids.length > 1 ? ' के ' + ids.length + ' linked खाते' : '') + ' और ' + fields + ' खेत' +
+          '<br>• ' + st.count + ' काम · ' + payments + ' भुगतान · ' + openings + ' पुराना बकाया · ' + bookings + ' बुकिंग' +
+          '<br>• Delete marker sync होगा, इसलिए अपडेटेड ऐप में पुरानी copy से किसान <b>वापस नहीं आएगा</b>। यह undo नहीं होगा।</div>' +
           '<div class="stack" style="gap:10px;margin-top:12px">' +
           '<button class="btn btn-green" id="closeSettle" style="justify-content:flex-start">' + U.svg('check') + 'पहले हिसाब पूरा करें (रिकॉर्ड रहेगा)</button>' +
-          '<button class="btn btn-red" id="closeDelete" style="justify-content:flex-start">' + U.svg('trash') + 'सब मिटा दें (किसी नहीं रहेगा)</button>' +
-          '<div class="field"><label>पक्का करने के लिए लिखें: <b>HÀNA</b></label><input class="input" id="closeTxt" placeholder="HÀNA"></div>' +
+          '<button class="btn btn-red" id="closeDelete" style="justify-content:flex-start">' + U.svg('trash') + 'हाँ, किसान व सारा linked डेटा मिटाएँ</button>' +
+          '<div class="field"><label>पक्का करने के लिए लिखें: <b>HÀNA</b></label><input class="input" id="closeTxt" placeholder="HÀNA" autocomplete="off"></div>' +
           '</div>',
         footer: '<button class="btn btn-ghost" data-close>रहने दें</button>'
       });
@@ -8072,11 +8362,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       m.root.querySelector('#closeDelete').addEventListener('click', () => {
         const t = m.root.querySelector('#closeTxt').value.trim().toUpperCase();
         if (t !== 'HÀNA' && t !== 'HANA') { U.toast('पक्का करने के लिए HÀNA लिखें', 'err'); return; }
-        TW.db.entries = TW.db.entries.filter((e) => e.farmerId !== id);
-        TW.db.payments = TW.db.payments.filter((p) => p.farmerId !== id);
-        TW.db.fields = TW.db.fields.filter((f2) => f2.farmerId !== id);
-        TW.db.farmers = TW.db.farmers.filter((f2) => f2.id !== id);
-        TW.save(); m.close(); U.toast('खाता मिटा दिया गया', 'ok'); app.go('khata');
+        const deleted = TW.deleteFarmer(id);
+        if (!deleted) { U.toast('किसान मिटाया नहीं जा सका — खाता नहीं मिला', 'err'); return; }
+        m.close();
+        U.toast('किसान और linked डेटा मिट गया ✅ — delete sync हो रहा है', 'ok');
+        app.go('khata');
       });
     }
   };
@@ -8196,7 +8486,16 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   function startSync() {
     if (TW.sync && TW.sync.startAuto) {
       TW.sync.startAuto();
-      setTimeout(() => { if (TW.sync.pull) TW.sync.pull().catch(() => {}); }, 1500);
+      setTimeout(async () => {
+        let pushFailed = false;
+        if (TW.sync.dirty && TW.sync.push) {
+          try {
+            const r = await TW.sync.push();
+            pushFailed = !r || (r.firebase && r.firebase.err) || (r.supabase && r.supabase.err);
+          } catch (e) { pushFailed = true; }
+        }
+        if (!pushFailed && TW.sync.pull) { try { await TW.sync.pull(); } catch (e) {} }
+      }, 1500);
       setTimeout(() => { if (TW.sync.sbHeartbeat) TW.sync.sbHeartbeat(false).catch(() => {}); }, 900);
     }
   }
