@@ -12,7 +12,9 @@
 
    ❌ GOOGLE SHEET हटा दिया गया (26 Nov 2026) — अब सिर्फ़ ये दो बैकएंड हैं।
 
-   नियम: असली रिकॉर्ड कभी DELETE नहीं होते — सिर्फ़ append/update।
+   नियम: सामान्य "हटाओ/क्लियर" recoverable archive है। यूज़र द्वारा चुना गया
+   स्थायी किसान-delete एक `deletions` marker के साथ sync होता है, ताकि पुरानी
+   कॉपी दूसरे फ़ोन या अगली pull में किसान को वापस न ला सके।
    नमूना (demo) डेटा अलग चिह्नित रहता है और साफ़ करते समय हटता है।
    ============================================================= */
 (function () {
@@ -103,6 +105,14 @@
 
   /* ---------------- छोटे हेल्पर ---------------- */
   const num = (v) => (TW.num ? TW.num(v) : parseFloat(v) || 0);
+  const timeValue = (v) => {
+    if (v == null || String(v).trim() === '') return 0;
+    const n = Number(v);
+    /* Date.parse('0') year-2000 बना देता है; numeric zero/negative date नहीं. */
+    if (isFinite(n)) return n > 0 ? n : 0;
+    const parsed = Date.parse(String(v));
+    return isNaN(parsed) ? 0 : parsed;
+  };
   const esc = (s) => (TW.esc ? TW.esc(s) : String(s == null ? '' : s));
   const label = (farmerId) => {
     const f = TW.farmerById ? TW.farmerById(farmerId) : null;
@@ -133,6 +143,19 @@
 
   /* ---------------- टेबल नक्शा (Sheet के कॉलम नंबर के साथ) ---------------- */
   const TABLES = {
+    /* सबसे पहले: delete marker लागू हुए बिना पुरानी farmer/diary rows merge न हों */
+    deletions: {
+      sheet: 'हटाए_गए_किसान', label: 'स्थायी डिलीट मार्कर', icon: '🗑️',
+      local: () => TW.db.deletions || (TW.db.deletions = []),
+      toRow(d) {
+        return stamp({
+          id: d.id, farmerId: d.farmerId, farmerIds: d.farmerIds || [d.farmerId],
+          name: d.name || '', nameKey: d.nameKey || '', deletedAt: Number(d.deletedAt) || 0,
+          rows: d.rows || {}
+        });
+      },
+      fromRow(r) { return Object.assign({}, r); }
+    },
     farmers: {
       sheet: 'किसान_सूची', label: 'किसान सूची', icon: '👨‍🌾',
       cols: { id: 1, name: 2, mobile: 3, village: 4, farm_name: 5, acres: 6, status: 8, note: 9 },
@@ -143,6 +166,7 @@
         const acres = TW.sum ? TW.sum(fl, (x) => x.area) : 0;
         return stamp({
           id: f.id, name: f.name, mobile: f.phone || '', village: f.village || '',
+          createdAt: timeValue(f.createdAt),
           farm_name: main, acres: acres, status: f.status || 'चालू',
           done: f.done ? 1 : 0, done_at: f.doneAt || '',
           archived: f.archived ? 1 : 0, archived_at: f.archivedAt || '',
@@ -150,13 +174,18 @@
         });
       },
       fromRow(r) {
-        return {
+        const out = {
           id: untag(r.note) || r.id,
           name: r.name || '', phone: r.mobile || '', village: r.village || '',
           note: stripTag(r.note), status: r.status || 'चालू',
           done: Number(r.done) ? true : false, doneAt: r.done_at || '',
           archived: Number(r.archived) ? true : false, archivedAt: r.archived_at || ''
         };
+        /* Missing createdAt ko 0 se overwrite mat karo; इसकी मौजूदगी ही
+           same-name delete marker में fresh-ID का proof है. */
+        const createdAt = timeValue(r.createdAt || r.created_at);
+        if (createdAt) out.createdAt = createdAt;
+        return out;
       }
     },
     opening: {
@@ -873,6 +902,34 @@
   }
   S.sbRead = sbRead;
 
+  /* Delete markers की पूरी list keyset pagination से पढ़ो. अकेला request
+     PostgREST max-rows पर कट सकता है; कटा marker list fail-open नहीं होना चाहिए. */
+  async function sbReadDeletionMarkers(c) {
+    const out = [];
+    let after = '';
+    for (let page = 0; page < 1000; page++) {
+      const url = c.url + '/rest/v1/' + c.table + '?select=id,data&tbl=eq.deletions&order=id.asc&limit=1000'
+        + (after ? '&id=gt.' + encodeURIComponent(after) : '');
+      const r = await sbFetch(c, url, {});
+      if (!r.ok) {
+        let j = null; try { j = await r.json(); } catch (e) {}
+        throw new Error(sbErrMsg(r.status, j));
+      }
+      const arr = await r.json();
+      if (!Array.isArray(arr)) throw new Error('delete marker list का जवाब सही नहीं है');
+      if (!arr.length) return out;
+      arr.forEach((x) => {
+        if (!x || !x.id || !x.data) throw new Error('delete marker list अधूरी है');
+        out.push(x.data);
+      });
+      const last = String(arr[arr.length - 1].id || '');
+      if (!last || last === after) throw new Error('delete marker pagination रुकी');
+      after = last;
+    }
+    throw new Error('delete marker list बहुत बड़ी है — sync सुरक्षा के लिए रुका');
+  }
+  S.sbReadDeletionMarkers = sbReadDeletionMarkers;
+
   /* सारी टेबल एक ही रिक्वेस्ट में पढ़ो (पहले हर टेबल के लिए अलग कॉल → 10 कॉल हर पुल में)
      अब 1 कॉल — तेज़, कम डेटा, कम बैटरी */
   async function sbReadAll(c) {
@@ -1207,13 +1264,33 @@
         mirror/<table>  ← सादा हिसाब (रिपोर्ट/छपाई के लिए)
         _meta           ← बदलाव का संकेत
      -------------------------------------------------- */
-  const MIRROR_TABLES = ['farmers', 'diary', 'payments', 'expenses', 'drivers',
+  const MIRROR_TABLES = ['deletions', 'farmers', 'diary', 'payments', 'expenses', 'drivers',
     'attendance', 'salary_payments', 'bookings', 'evening', 'rate_card', 'settings', 'opening'];
 
-  /* मिरर: शीट-स्क्रिप्ट के लिए सादा हिसाब (कुंजी यहीं डाली जाती है — वैसे भी शीट में वही खुला है) */
-  async function fbWriteMirror(c, table, def, rows) {
+  /* किसी raw sync row को delete marker से मिलाओ. पुराने format में असली ID
+     note के [tw:...] tag में हो सकती है, इसलिए fromRow भी जाँचो. */
+  function deletionMatch(table, row) {
+    if (!row || !TW.deletionForRow) return null;
+    const direct = TW.deletionForRow(table, row);
+    if (direct) return direct;
+    const def = TABLES[table];
+    if (!def || !def.fromRow) return null;
+    try { return TW.deletionForRow(table, def.fromRow(row)); } catch (e) { return null; }
+  }
+
+  /* मिरर: शीट-स्क्रिप्ट के लिए सादा हिसाब. सामान्य write पहले जैसा full PUT है;
+     delete marker होने पर targeted PATCH — unrelated remote rows सुरक्षित रहें. */
+  async function fbWriteMirror(c, table, def, rows, purgeDeleted) {
     const mir = {};
-    let n = 0;
+    let n = 0, purged = 0;
+    if (purgeDeleted) {
+      const old = await fbJSON(c, fbPath('mirror/' + table) + '.json', { timeout: 20000 });
+      if (!old.ok) throw new Error(fbErr(old));
+      const existing = (old.data && typeof old.data === 'object') ? old.data : {};
+      Object.keys(existing).forEach((key) => {
+        if (deletionMatch(table, existing[key])) { mir[key] = null; purged++; }
+      });
+    }
     for (const r of (rows || [])) {
       let row = null;
       try { row = def.toRow(r); } catch (e) { row = null; }
@@ -1222,20 +1299,23 @@
       mir[fbSafeKey(row.id, n)] = row;
       n++;
     }
-    await fbJSON(c, fbPath('mirror/' + table) + '.json', {
+    const r = await fbJSON(c, fbPath('mirror/' + table) + '.json', {
       timeout: 30000,
-      fetchOpts: { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mir) }
+      fetchOpts: { method: purgeDeleted ? 'PATCH' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mir) }
     });
+    if (!r.ok) throw new Error(fbErr(r));
+    return { ok: n, purged: purged };
   }
 
   /* मैनिफ़ेस्ट — structure की साफ़ सूची (नया फ़ोन/होस्ट खुद समझ सके) */
   async function fbWriteManifest(c) {
     const m = {
-      app: 'TRACTOR WALA', version: '2.2', id: vault().id,
+      app: 'TRACTOR WALA', version: '2.3', id: vault().id,
       updated: new Date().toISOString(),
       tables: MIRROR_TABLES,
       schema: {
-        farmers: ['id', 'name', 'mobile', 'village', 'farm_name', 'acres', 'status', 'note'],
+        deletions: ['id', 'farmerId', 'farmerIds', 'name', 'nameKey', 'deletedAt', 'updatedAt', 'rows'],
+        farmers: ['id', 'name', 'mobile', 'village', 'createdAt', 'farm_name', 'acres', 'status', 'note'],
         diary: ['id', 'seq_no', 'date', 'time', 'farmer', 'farmer_id', 'farm_name', 'crop', 'work',
           'unit', 'qty', 'rate_manual', 'cash', 'online', 'bill', 'total_paid', 'due', 'season', 'note'],
         payments: ['id', 'date', 'farmer', 'farmer_id', 'amount', 'mode', 'note'],
@@ -1297,10 +1377,25 @@
   }
   S.fbPullAll = fbPullAll;
 
-  async function fbPushTable(table, rows) {
+  async function fbPushTable(table, rows, purgeDeleted) {
     const c = cfg().firebase;
     const body = {};
-    let i = 0;
+    let i = 0, purged = 0;
+    if (purgeDeleted) {
+      /* PATCH में null सिर्फ़ marker से मिली remote keys हटाता है. पूरा table
+         PUT करने पर नया/अधूरा device अनजाने में दूसरे किसानों का data मिटा सकता था. */
+      const old = await fbJSON(c, fbPath(table) + '.json', { timeout: 20000 });
+      if (!old.ok) throw new Error(fbErr(old));
+      const existing = (old.data && typeof old.data === 'object') ? old.data : {};
+      for (const key of Object.keys(existing)) {
+        const v = existing[key];
+        let row = null;
+        if (v && typeof v === 'object' && typeof v.e === 'string') {
+          try { row = JSON.parse(await decText(v.e)); } catch (e) { row = null; }
+        } else if (v && typeof v === 'object') row = v;
+        if (deletionMatch(table, row)) { body[key] = null; purged++; }
+      }
+    }
     for (const row of rows) {
       const key = fbSafeKey(row.id, i++);
       /* हर पंक्ति एन्क्रिप्ट — DB में सिर्फ़ सिफ़र टेक्स्ट दिखेगा */
@@ -1311,9 +1406,9 @@
       fetchOpts: { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     });
     if (!r.ok) throw new Error(fbErr(r));
-    return { ok: rows.length, bad: [] };
+    return { ok: rows.length, bad: [], purged: purged };
   }
-  async function fbPullTable(table) {
+  async function fbPullTable(table, strict) {
     const c = cfg().firebase;
     const r = await fbJSON(c, fbPath(table) + '.json', { timeout: 15000 });
     if (!r.ok) throw new Error(fbErr(r));
@@ -1323,8 +1418,17 @@
       const v = d[k];
       let row = null;
       if (v && typeof v === 'object' && typeof v.e === 'string') {
-        try { row = JSON.parse(await decText(v.e)); } catch (e) { row = null; }
+        try {
+          const plain = await decText(v.e);
+          if (!plain) throw new Error('empty plaintext');
+          row = JSON.parse(plain);
+        } catch (e) {
+          /* marker decrypt/parse failure को खाली list मानना fail-open होगा. */
+          if (strict) throw new Error('Delete marker पढ़ा/खोला नहीं जा सका — sync रुका');
+          row = null;
+        }
       } else if (v && typeof v === 'object') row = v;      /* पुराना (सादा) फ़ॉर्मैट */
+      else if (strict && v != null) throw new Error('Delete marker का format सही नहीं है');
       if (row) { if (!row.id) row.id = k; out.push(row); }
     }
     return out;
@@ -1377,14 +1481,50 @@
   }
   S.buildPayload = buildPayload;
 
-  async function push(only) {
+  /* Push/pull दोनों से पहले remote tombstones जानना जरूरी है: पुरानी backup
+     वाला device marker pull से पहले stale rows upload/merge न कर सके. एक
+     backend का marker पढ़कर दूसरे का data merge करना भी सुरक्षित नहीं. */
+  async function preflightDeletionMarkers(c, doFb, doSb) {
+    const out = { changed: 0, errors: { firebase: '', supabase: '' } };
+    if (doFb) {
+      try {
+        const rows = await fbPullTable('deletions', true);
+        out.changed += mergeTable('deletions', rows);
+      } catch (e) { out.errors.firebase = e.message || String(e); }
+    }
+    if (doSb) {
+      try {
+        const rows = await sbReadDeletionMarkers(c.supabase);
+        out.changed += mergeTable('deletions', rows);
+      } catch (e) { out.errors.supabase = e.message || String(e); }
+    }
+    return out;
+  }
+
+  async function pushNow(only) {
     const c = cfg();
+    const dirtyVersion = S.dirtyVersion || 0;
     const doFb = c.firebase.on;
     const doSb0 = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
-    if (!doFb && !doSb0) { log('कोई बैकएंड जुड़ा नहीं है', 'warn'); return { ok: false }; }
+    if (!doFb && !doSb0) {
+      log('कोई बैकएंड जुड़ा नहीं है', 'warn');
+      return { ok: false, firebase: { ok: 0, bad: 0, purged: 0, err: 'कोई बैकएंड जुड़ा नहीं है' },
+        supabase: { ok: 0, bad: 0, err: 'कोई बैकएंड जुड़ा नहीं है' } };
+    }
     /* Firebase — लॉगिन अपने आप (खाता पहली बार खुद बन जाता है) */
     if (doFb && !fbAuthUser()) {
       try { await fbAutoAuth(); } catch (e) {}
+    }
+    const pre = await preflightDeletionMarkers(c, doFb, doSb0);
+    const preRes = { firebase: { ok: 0, bad: 0, purged: 0, err: pre.errors.firebase },
+      supabase: { ok: 0, bad: 0, err: pre.errors.supabase }, preflightChanged: pre.changed };
+    if (pre.errors.firebase) S.state.firebase = { on: true, state: 'err', msg: pre.errors.firebase };
+    if (pre.errors.supabase) S.state.supabase = { on: true, state: 'err', msg: pre.errors.supabase };
+    if (pre.changed) { try { TW.save(true, true); } catch (e) {} }
+    /* कोई configured backend marker fail करे तो data upload नहीं; dirty retry. */
+    if (pre.errors.firebase || pre.errors.supabase) {
+      S.dirty = true; paintPill();
+      return preRes;
     }
     /* पहली बार सब जाता है (फ़िंगरप्रिंट खाली = बदला हुआ), उसके बाद सिर्फ़ जो बदला है */
     const allTables = Object.keys(TABLES);
@@ -1400,35 +1540,38 @@
         tables = changed;
       }
     }
-    const res = { firebase: { ok: 0, bad: 0, err: '' },
+    const res = { firebase: { ok: 0, bad: 0, purged: 0, err: '' },
       supabase: { ok: 0, bad: 0, err: '' } };
     const doSb = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
 
     for (const t of tables) {
       const def = TABLES[t]; if (!def) continue;
-      let rows = [];
-      try { rows = def.local() || []; } catch (e) { continue; }
+      let localRows = [];
+      try { localRows = def.local() || []; } catch (e) { continue; }
+      const purgeDeleted = TW.deletionAffectsTable ? TW.deletionAffectsTable(t) : false;
+      /* Mirror और encrypted payload दोनों के लिए एक ही filtered local list.
+         Demo rows भी mirror में leak न हों. */
+      let rows = localRows.filter((r) => !(TW.deletionForRow && TW.deletionForRow(t, r)));
+      if (!cfg().includeDemo) rows = rows.filter((r) => !(r && r.demo));
       let payload = buildPayload(def, rows);
-      /* नमूना डेटा सर्वर पर नहीं जाएगा (जब तक आप खुद टॉगल न खोलें) */
-      if (!cfg().includeDemo) {
-        const ids = {};
-        rows.forEach((r) => { if (r && r.demo) ids[r.id] = 1; });
-        payload = payload.filter((p) => !ids[p.id]);
-      }
-      if (!payload.length) continue;
+      /* mapped farmer_id/note tag के बाद भी marker वाली पंक्ति upload न हो */
+      if (TW.deletionForRow) payload = payload.filter((p) => !TW.deletionForRow(t, p));
+      /* delete के बाद table खाली हो सकती है — तब भी Firebase cleanup चलना चाहिए */
+      if (!payload.length && !purgeDeleted) continue;
       pushed[t] = pushed[t] || {};
 
       /* ---- Firebase ---- */
       if (doFb) {
         S.state.firebase.state = 'busy'; paintPill();
         try {
-          const r = await fbPushTable(t, payload);
+          const r = await fbPushTable(t, payload, purgeDeleted);
           res.firebase.ok += r.ok; res.firebase.bad += r.bad.length;
+          res.firebase.purged += r.purged || 0;
           if (r.bad.length) res.firebase.err = r.bad.join(', ');
-          sigFb[t] = tableSig(t);            /* लिखा गया → अब बदला हुआ नहीं */
+          /* शीट-स्क्रिप्ट के लिए सादा मिरर. Error छिपाना नहीं — retry रहे. */
+          await fbWriteMirror(c.firebase, t, def, rows, purgeDeleted);
+          sigFb[t] = tableSig(t);            /* encrypted + mirror दोनों लिखे गए */
           S.state.firebase = { on: true, state: 'ok', msg: '✓ ' + r.ok + ' पंक्ति' };
-          /* शीट-स्क्रिप्ट के लिए सादा मिरर — शीट खुलते ही अपने-आप भर जाए */
-          try { await fbWriteMirror(c.firebase, t, def, rows); } catch (e) {}
         } catch (e) {
           res.firebase.err = e.message; S.state.firebase = { on: true, state: 'err', msg: e.message };
           log('Firebase लिखना रुका: ' + e.message, 'err');
@@ -1437,7 +1580,7 @@
       }
 
       /* ---- Supabase ---- */
-      if (doSb) {
+      if (doSb && payload.length) {
         S.state.supabase.state = 'busy'; paintPill();
         try {
           const full = payload.filter((p) => cfg().includeDemo || !p.demo);
@@ -1453,11 +1596,15 @@
           log('Supabase लिखना रुका: ' + e.message, 'err');
         }
         paintPill();
+      } else if (doSb) {
+        /* generic tw_rows में DELETE grant नहीं; marker अलग table में sync होता है */
+        sigSb[t] = tableSig(t);
       }
 
     }
     /* बदलाव-संकेत (meta) — दूसरे फ़ोन/लैप्टॉप को पता चल जाए कि कुछ बदला है */
-    if (doFb && res.firebase.ok) {
+    const fbChanged = res.firebase.ok + res.firebase.purged;
+    if (doFb && fbChanged) {
       try {
         await fbJSON(c.firebase, fbPath('_meta') + '.json', {
           timeout: 10000,
@@ -1467,14 +1614,28 @@
       } catch (e) {}
     }
     /* structure की सूची (manifest) — नया होस्ट/फ़ोन खुद समझ सके */
-    if (doFb && res.firebase.ok) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
+    if (doFb && fbChanged) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
     saveCfg({ lastPush: Date.now() });
-    const any = res.firebase.ok + (res.supabase ? res.supabase.ok : 0);
+    const any = fbChanged + (res.supabase ? res.supabase.ok : 0);
     if (any) {
       log('भेजा गया — Firebase: ' + res.firebase.ok
+        + (res.firebase.purged ? ' · पुरानी हटाई: ' + res.firebase.purged : '')
         + (res.supabase ? ' · Supabase: ' + res.supabase.ok : '') + ' पंक्ति', 'ok');
     }
+    /* असफल sync अगली auto-tick पर फिर कोशिश होगा; push के दौरान आया नया
+       बदलाव (dirtyVersion बदला) गलती से clear नहीं होगा। */
+    const failed = (doFb && !!res.firebase.err) || (doSb && !!(res.supabase && res.supabase.err));
+    if (failed) S.dirty = true;
+    else if (!only && (S.dirtyVersion || 0) === dirtyVersion) S.dirty = false;
     return res;
+  }
+  /* startup/auto/manual push एक-दूसरे के ऊपर न चलें; dirty deletion से पहले
+     initial pull race न करे. असफल call अगली queued call को नहीं रोकती. */
+  let pushTail = Promise.resolve();
+  function push(only) {
+    const run = pushTail.then(() => pushNow(only), () => pushNow(only));
+    pushTail = run.catch(() => {});
+    return run;
   }
   S.push = push;
 
@@ -1482,6 +1643,15 @@
   function mergeTable(t, rows) {
     const def = TABLES[t]; if (!def) return 0;
     let changed = 0;
+
+    /* स्थायी delete marker — बाकी किसी table से पहले लागू करो */
+    if (t === 'deletions') {
+      (rows || []).forEach((rw) => {
+        const obj = def.fromRow(rw);
+        if (obj && TW.applyDeletion) changed += TW.applyDeletion(obj);
+      });
+      return changed;
+    }
 
     /* रेट कार्ड — ऐप के रेट सीधे बदलें */
     if (t === 'rate_card') {
@@ -1521,10 +1691,19 @@
       if (!obj.id) return;
       /* खाली टेबल-लाइन (सिर्फ़ ID वाली) असली रिकॉर्ड नहीं है */
       if (t === 'farmers' && !String(obj.name || '').trim()) return;
+      /* पुरानी sync copy को farmer delete के बाद कभी वापस न जोड़ो */
+      /* raw row में farmer नाम/createdAt हो तो वह भी जाँचो; fromRow के बाद
+         note-tag ID और local fresh-farmer fallback deletionMatch खुद देखता है. */
+      const deleted = deletionMatch(t, rw);
+      if (deleted) {
+        if (TW.applyDeletion) changed += TW.applyDeletion(deleted);
+        return;
+      }
       let ex = byId[obj.id];
 
-      /* नाम से मिलान (ड्राइवर/हाज़िरी/पगार/बुकिंग) */
-      if (!ex && obj.name) ex = local.find((x) => x.name && x.name === obj.name);
+      /* नाम से मिलान (ड्राइवर/हाज़िरी/पगार/बुकिंग) — farmer कभी नहीं:
+         same-name UI grouping अलग चीज़ है, sync identity ID ही है. */
+      if (!ex && t !== 'farmers' && obj.name) ex = local.find((x) => x.name && x.name === obj.name);
       if (!ex && t === 'attendance') {
         const nm = (stripTag(rw.note || '') || '').split(' ')[0];
         ex = local.find((x) => x.date === obj.date && nm && x.driverName === nm);
@@ -1555,12 +1734,15 @@
         if (diff) changed++;
       } else {
         const fresh = Object.assign({}, obj);
-        fresh.createdAt = Date.now(); fresh.updatedAt = Date.now();
+        /* Remote creation time preserve करो; arrival time से replace करने पर
+           fresh-ID proof अगली pull/reload में बदल सकता था. */
+        fresh.createdAt = timeValue(obj.createdAt) || Date.now();
+        fresh.updatedAt = Date.now();
         const rts = Number((rw && rw.data && rw.data.updatedAt) || (rw && rw.updatedAt) || 0);
         if (rts > 0) fresh.updatedAt = rts;
         if (t === 'expenses') {
           if (fresh.type === 'डीजल') TW.db.diesel.push(fresh); else TW.db.maintenance.push(fresh);
-        } else if (t === 'openings') { TW.db.openings = TW.db.openings || []; TW.db.openings.push(fresh); }
+        } else if (t === 'opening') { TW.db.openings = TW.db.openings || []; TW.db.openings.push(fresh); }
         else if (t === 'salary_payments') { TW.db.salaryPayments = TW.db.salaryPayments || []; TW.db.salaryPayments.push(fresh); }
         else if (t === 'diary') { TW.db.entries.push(fresh); }
         else if (t === 'payments') { TW.db.payments.push(fresh); }
@@ -1584,99 +1766,122 @@
     const doFb = c.firebase.on;
     const doSb = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
     if (!doFb && !doSb) return { ok: false, changed: 0 };
-    let changed = 0;
     const tables = only ? [only] : Object.keys(TABLES).filter((t) => t !== 'settings');
+
+    /* Global marker gate: एक backend का marker दूसरे backend के data से पहले
+       लागू होना जरूरी है. किसी भी configured marker की failure पर दोनों
+       backends का non-marker data रुके — वरना पुरानी copy बीच में लौट सकती है. */
+    const pre = await preflightDeletionMarkers(c, doFb, doSb);
+    let changed = pre.changed;
+    let ok = !pre.errors.firebase && !pre.errors.supabase;
+    const markersOk = ok;
+    const markerError = pre.errors.firebase || pre.errors.supabase || '';
 
     if (doFb) {
       S.state.firebase.state = 'busy'; paintPill();
+      const denied = markersOk ? [] : ['deletions'];
       try {
-        let denied = [];
-        if (only) {
-          for (const t of tables) {
-            try {
-              const rows = await fbPullTable(t);
-              if (!rows.length) continue;
-              changed += mergeTable(t, rows);
-            } catch (e2) { denied.push(t); }
-          }
-        } else {
-          /* सारा वॉल्ट एक ही कॉल में (11 अलग कॉल की जगह 1) */
-          try {
-            const byTbl = await fbPullAll();
-            for (const t of tables) {
-              const rows = byTbl[t] || [];
-              if (!rows.length) continue;
-              changed += mergeTable(t, rows);
-            }
-          } catch (e2) {
-            /* पूरा वॉल्ट न पढ़ा जा सके तो हर टेबल अलग (पुराना तरीका — सुरक्षा जाल) */
-            for (const t of tables) {
+        if (markersOk) {
+          const otherTables = tables.filter((t) => t !== 'deletions');
+          if (only) {
+            for (const t of otherTables) {
               try {
                 const rows = await fbPullTable(t);
-                if (!rows.length) continue;
-                changed += mergeTable(t, rows);
-              } catch (e3) { denied.push(t); }
+                if (rows.length) changed += mergeTable(t, rows);
+              } catch (e2) { denied.push(t); }
+            }
+          } else if (otherTables.length) {
+            try {
+              /* global preflight के बाद सारा वॉल्ट एक call में. */
+              const byTbl = await fbPullAll();
+              for (const t of otherTables) {
+                const rows = byTbl[t] || [];
+                if (rows.length) changed += mergeTable(t, rows);
+              }
+            } catch (e2) {
+              /* root read denied हो तो table-level fallback; marker दोबारा नहीं. */
+              for (const t of otherTables) {
+                try {
+                  const rows = await fbPullTable(t);
+                  if (rows.length) changed += mergeTable(t, rows);
+                } catch (e3) { denied.push(t); }
+              }
             }
           }
         }
         if (denied.length) {
-          /* टेबल-नामों की लंबी सूची दिखाने से बदले साफ़ संदेश (लॉग में विवरण रहता है) */
+          ok = false;
           const noAuth = !S.fbAuthUser || !S.fbAuthUser();
-          S.state.firebase = { on: true, state: 'err', msg: noAuth
-            ? 'लॉगिन चाहिए — नीचे बटन से साइन-इन करें'
-            : 'कुछ टेबल नहीं पढ़ी जा सकीं (' + denied.length + ')' };
-          log('Firebase: ये टेबल नहीं पढ़ी जा सकीं — ' + denied.join(', ')
-            + (noAuth ? ' (साइन-इन चाहिए)' : ' (Rules की अनुमति देखें)'), 'warn');
+          S.state.firebase = { on: true, state: 'err', msg: !markersOk
+            ? 'Delete marker पूरी तरह नहीं मिले — data merge रुका'
+            : (noAuth ? 'लॉगिन चाहिए — नीचे बटन से साइन-इन करें'
+              : 'कुछ टेबल नहीं पढ़ी जा सकीं (' + denied.length + ')') };
+          log(!markersOk ? 'Firebase data merge रुका — delete marker gate: ' + markerError
+            : 'Firebase: ये टेबल नहीं पढ़ी जा सकीं — ' + denied.join(', ')
+              + (noAuth ? ' (साइन-इन चाहिए)' : ' (Rules की अनुमति देखें)'), 'warn');
         } else {
           S.state.firebase = { on: true, state: 'ok', msg: '✓ ताज़ा' };
         }
       } catch (e) {
+        ok = false;
         S.state.firebase = { on: true, state: 'err', msg: e.message };
         log('Firebase से पढ़ना रुका: ' + e.message, 'err');
       }
       paintPill();
     }
 
-    if (c.supabase && c.supabase.on) {
+    if (doSb) {
       S.state.supabase.state = 'busy'; paintPill();
-      let sbErr = '';
-      try {
-        const byTbl = await sbReadAll(c.supabase);   /* एक ही कॉल — सारी टेबल */
-        for (const t of tables) {
-          try {
-            const rows = byTbl[t] || [];
-            if (!rows.length) continue;
-            changed += mergeTable(t, rows);
-          } catch (e2) { if (!sbErr) sbErr = e2.message; }
+      let sbErr = markersOk ? '' : markerError;
+      if (!markersOk) {
+        S.state.supabase = { on: true, state: 'err', msg: 'Delete marker पूरी तरह नहीं मिले — data merge रुका' };
+        log('Supabase data merge रुका — delete marker gate: ' + sbErr, 'err');
+      } else {
+        try {
+          /* Markers preflight में apply हो चुके हैं; अब सिर्फ़ data पढ़ो. */
+          const byTbl = {};
+          if (!only || only !== 'deletions') Object.assign(byTbl, await sbReadAll(c.supabase));
+          for (const t of tables) {
+            if (t === 'deletions') continue;
+            try {
+              const rows = byTbl[t] || [];
+              if (!rows.length) continue;
+              changed += mergeTable(t, rows);
+            } catch (e2) { if (!sbErr) sbErr = e2.message; }
+          }
+          if (sbErr) {
+            ok = false;
+            S.state.supabase = { on: true, state: 'err', msg: sbErr };
+            log('Supabase से पढ़ना रुका: ' + sbErr, 'err');
+          } else {
+            S.state.supabase = { on: true, state: 'ok', msg: '✓ ताज़ा' };
+          }
+        } catch (e) {
+          ok = false;
+          S.state.supabase = { on: true, state: 'err', msg: e.message };
+          log('Supabase से पढ़ना रुका: ' + e.message, 'err');
         }
-        if (sbErr) {
-          S.state.supabase = { on: true, state: 'err', msg: sbErr };
-          log('Supabase से पढ़ना रुका: ' + sbErr, 'err');
-        } else {
-          S.state.supabase = { on: true, state: 'ok', msg: '✓ ताज़ा' };
-        }
-      } catch (e) {
-        S.state.supabase = { on: true, state: 'err', msg: e.message };
-        log('Supabase से पढ़ना रुका: ' + e.message, 'err');
       }
       paintPill();
     }
 
-    /* सिंक के बाद ड्राइवर का लिंक नाम से वापस जोड़ो (डायरी ड्राइवर से पहले मिलती है) */
-    try {
-      const fixed = TW.resolveEntryDrivers ? TW.resolveEntryDrivers() : 0;
-      if (fixed) changed += fixed;
-    } catch (e) {}
+    /* Marker gate fail होने पर local data में भी कोई secondary merge नहीं. */
+    if (markersOk) {
+      try {
+        const fixed = TW.resolveEntryDrivers ? TW.resolveEntryDrivers() : 0;
+        if (fixed) changed += fixed;
+      } catch (e) {}
+    }
 
     if (changed) {
-      TW.save(true, true);   /* सर्वर से आया हिसाब — वापस न भेजें (लूप नहीं) */
+      TW.save(true, true);   /* marker/purge भी तुरंत persist हों */
       log('सर्वर से ' + changed + ' नई/बदली हुई पंक्ति आई', 'ok');
       try { TW.app && TW.app.render && TW.app.render(); } catch (e) {}
     }
     saveCfg({ lastPull: Date.now() });
     /* डेटाबेस में गतिविधि दर्ज़ करो — ताकि प्रोजेक्ट 7 दिन खाली न रहे (पॉज़ न हो) */
     try { await sbHeartbeat(false); } catch (e) {}
-    return { ok: true, changed: changed };
+    return { ok: ok, changed: changed, errors: pre.errors };
   }
   S.pull = pull;
 
@@ -1705,6 +1910,7 @@
     const c = cfg();
     if (!c.auto) return;
     S.dirty = true;
+    S.dirtyVersion = (S.dirtyVersion || 0) + 1;
     S.scheduleAuto();
   };
   S.scheduleAuto = function () {
@@ -1726,6 +1932,14 @@
     if (!c.auto) return;
     if (!c.firebase.on && !(c.supabase && c.supabase.on)) return;
     if (typeof document !== 'undefined' && document.hidden) return;   /* फ़ोन जेब में हो तो रुको */
+    /* offline में हुआ delete/बदलाव नेटवर्क आते ही अपने-आप फिर से भेजो.
+       असफल push के बाद pull नहीं: वरना पुरानी server copy local पर चढ़ सकती है. */
+    if (S.dirty) {
+      try {
+        const r = await push();
+        if (!r || (r.firebase && r.firebase.err) || (r.supabase && r.supabase.err)) return;
+      } catch (e) { return; }
+    }
     tickCount++;
     /* 7-दिन पॉज़ से बचाव — हर टिक पर (ख़ुद 6 घंटे में एक बार) डेटाबेस में गतिविधि दर्ज़ करो */
     try { await sbHeartbeat(false); } catch (e) {}
@@ -1806,7 +2020,8 @@
         log('Firebase से अपने आप जुड़ गया ✅ — हिसाब अब लाइव सुरक्षित है', 'ok');
         paintPill();
         S.startAuto();
-        setTimeout(() => pull().catch(() => {}), 900);
+        /* initial pull app.startSync में dirty push के बाद होता है; यहाँ दूसरा
+           स्वतंत्र pull रखेंगे तो वही race वापस आ जाएगा. */
       } catch (e) {
         S.state.firebase = { on: true, state: 'err', msg: e.message };
         log('Firebase से जुड़ नहीं पाया: ' + e.message + ' — सेटिंग्स → Firebase देखें', 'err');

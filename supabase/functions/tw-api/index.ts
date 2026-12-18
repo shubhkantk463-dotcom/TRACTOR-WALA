@@ -160,7 +160,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         }
         const { data, error } = await client
           .from('tw_farmers')
-          .select('id,name,mobile,village,field_name,land_acres,label,status')
+          .select('id,name,mobile,village,field_name,land_acres,label,status,created_at')
           .order('name', { ascending: true })
           .limit(500)
         if (error) return json({ ok: false, error: error.message }, 400)
@@ -192,6 +192,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           id: row.id, name: row.name, mobile: row.mobile || '', village: row.village || '',
           farm_name: row.field_name || '', acres: row.land_acres || 0, status: 'चालू',
           note: tag(row.id, String(body.note || '')),
+          createdAt: (data && data.created_at) || body.createdAt || body.created_at || 0,
         })
         if (error && !noTable) return json({ ok: false, error: error.message }, 400)
         return json({ ok: true, farmer: data || row })

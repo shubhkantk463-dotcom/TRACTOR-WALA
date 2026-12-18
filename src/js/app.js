@@ -431,20 +431,9 @@
           app.go('khata');
         }, 'हाँ, क्लियर करो', false);
     },
-    /* हटाओ — ऐप से हट जाएगा (सर्वर पर डेटा सुरक्षित, वापस ला सकते हैं) */
+    /* स्थायी मिटाएँ — कार्ड और प्रोफ़ाइल दोनों से यही सुरक्षित flow खुलता है */
     'farmer-del': function (el) {
-      const id = el.dataset.id;
-      const f = TW.farmerById(id);
-      const st = TW.farmerStats(TW.sameNameIds(id), 'all');
-      U.confirm('खाता हटाएँ?',
-        '<b>' + TW.esc(f ? f.name : '') + '</b> का खाता ऐप से हट जाएगा।' +
-        '<br>डेटा सर्वर पर सुरक्षित रहेगा — "हटाए गए खाते" से वापस ला सकते हैं।' +
-        '<br><br>कुल बिल ' + TW.money(st.billed) + ' · ' + st.count + ' काम',
-        () => {
-          TW.setArchived(id, true);
-          U.toast('खाता हटा दिया — वापस ला सकते हैं', 'ok');
-          app.render();
-        }, 'हाँ, हटाओ', true);
+      app.actions['profile-close'](el);
     },
     'farmer-restore': function (el) {
       TW.setArchived(el.dataset.id, false);
@@ -470,14 +459,23 @@
     'profile-close': function (el) {
       const id = el.dataset.id;
       const f = TW.farmerById(id);
-      const st = TW.farmerStats(id, 'all');
+      if (!f) { U.toast('किसान का खाता नहीं मिला', 'err'); return; }
+      const ids = TW.sameNameIds(id);
+      const st = TW.farmerStats(ids, 'all');
+      const count = (key) => (TW.db[key] || []).filter((r) => ids.indexOf(r.farmerId) >= 0).length;
+      const payments = count('payments'), openings = count('openings'), bookings = count('bookings');
+      const fields = (TW.db.fields || []).filter((r) => ids.indexOf(r.farmerId) >= 0).length;
       const m = U.modal({
-        title: 'खाता बंद करें — ' + (f ? f.name : ''),
-        body: '<div class="note-box">इस किसान का कुल बिल ' + TW.money(st.billed) + ' · जमा ' + TW.money(st.paid) + ' · बकाया ' + TW.money(st.pending) + '</div>' +
+        title: 'किसान मिटाएँ या खाता बंद करें — ' + TW.esc(f.name),
+        body: '<div class="note-box">कुल बिल ' + TW.money(st.billed) + ' · जमा ' + TW.money(st.paid) + ' · बकाया ' + TW.money(st.pending) + '</div>' +
+          '<div class="note-box" style="margin-top:10px;border-left-color:var(--red)"><b>स्थायी delete में ये सब हटेगा:</b>' +
+          '<br>• किसान' + (ids.length > 1 ? ' के ' + ids.length + ' linked खाते' : '') + ' और ' + fields + ' खेत' +
+          '<br>• ' + st.count + ' काम · ' + payments + ' भुगतान · ' + openings + ' पुराना बकाया · ' + bookings + ' बुकिंग' +
+          '<br>• Delete marker sync होगा, इसलिए अपडेटेड ऐप में पुरानी copy से किसान <b>वापस नहीं आएगा</b>। यह undo नहीं होगा।</div>' +
           '<div class="stack" style="gap:10px;margin-top:12px">' +
           '<button class="btn btn-green" id="closeSettle" style="justify-content:flex-start">' + U.svg('check') + 'पहले हिसाब पूरा करें (रिकॉर्ड रहेगा)</button>' +
-          '<button class="btn btn-red" id="closeDelete" style="justify-content:flex-start">' + U.svg('trash') + 'सब मिटा दें (किसी नहीं रहेगा)</button>' +
-          '<div class="field"><label>पक्का करने के लिए लिखें: <b>HÀNA</b></label><input class="input" id="closeTxt" placeholder="HÀNA"></div>' +
+          '<button class="btn btn-red" id="closeDelete" style="justify-content:flex-start">' + U.svg('trash') + 'हाँ, किसान व सारा linked डेटा मिटाएँ</button>' +
+          '<div class="field"><label>पक्का करने के लिए लिखें: <b>HÀNA</b></label><input class="input" id="closeTxt" placeholder="HÀNA" autocomplete="off"></div>' +
           '</div>',
         footer: '<button class="btn btn-ghost" data-close>रहने दें</button>'
       });
@@ -488,11 +486,11 @@
       m.root.querySelector('#closeDelete').addEventListener('click', () => {
         const t = m.root.querySelector('#closeTxt').value.trim().toUpperCase();
         if (t !== 'HÀNA' && t !== 'HANA') { U.toast('पक्का करने के लिए HÀNA लिखें', 'err'); return; }
-        TW.db.entries = TW.db.entries.filter((e) => e.farmerId !== id);
-        TW.db.payments = TW.db.payments.filter((p) => p.farmerId !== id);
-        TW.db.fields = TW.db.fields.filter((f2) => f2.farmerId !== id);
-        TW.db.farmers = TW.db.farmers.filter((f2) => f2.id !== id);
-        TW.save(); m.close(); U.toast('खाता मिटा दिया गया', 'ok'); app.go('khata');
+        const deleted = TW.deleteFarmer(id);
+        if (!deleted) { U.toast('किसान मिटाया नहीं जा सका — खाता नहीं मिला', 'err'); return; }
+        m.close();
+        U.toast('किसान और linked डेटा मिट गया ✅ — delete sync हो रहा है', 'ok');
+        app.go('khata');
       });
     }
   };
@@ -624,7 +622,18 @@
   function startSync() {
     if (TW.sync && TW.sync.startAuto) {
       TW.sync.startAuto();
-      setTimeout(() => { if (TW.sync.pull) TW.sync.pull().catch(() => {}); }, 1500);
+      setTimeout(async () => {
+        /* पहले offline changes/delete भेजो. Push marker-preflight fail या कोई
+           table fail हो तो server pull नहीं — dirty retry बना रहे. */
+        let pushFailed = false;
+        if (TW.sync.dirty && TW.sync.push) {
+          try {
+            const r = await TW.sync.push();
+            pushFailed = !r || (r.firebase && r.firebase.err) || (r.supabase && r.supabase.err);
+          } catch (e) { pushFailed = true; }
+        }
+        if (!pushFailed && TW.sync.pull) { try { await TW.sync.pull(); } catch (e) {} }
+      }, 1500);
       /* डेटाबेस में तुरंत गतिविधि दर्ज़ करो — ताकि Supabase प्रोजेक्ट
          7 दिन खाली न रहे और अपने आप पॉज़ न हो (6 घंटे में सिर्फ़ 1 छोटा रिक्वेस्ट) */
       setTimeout(() => { if (TW.sync.sbHeartbeat) TW.sync.sbHeartbeat(false).catch(() => {}); }, 900);

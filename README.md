@@ -20,7 +20,7 @@
 | ✅ **WhatsApp रसीद** | फ़र्दे/रसीद का इमेज़ → WhatsApp |
 | ✅ **पूरा डेटा** | किसान, काम, भुगतान, ड्राइवर, डीज़ल, सीज़न P&L |
 | ✅ **मास्टर CSV/JSON** | Excel/LibreOffice में सीधे खुलता है — कोई भी ले सकता है |
-| ✅ **डेटा कभी नहीं मिटता** | "डिलीट" = आर्काइव; वापस लाने का विकल्प हमेशा |
+| ✅ **सुरक्षित डिलीट** | "हिसाब क्लियर" = वापस लायक आर्काइव; "हमेशा मिटाएँ" = `HÀNA`/`HANA` पुष्टि के बाद किसान + linked डेटा और sync marker |
 | ✅ **टेस्ट** | 6 टेस्ट सूट (100+ जाँच) — repo में साफ़-सुथरी |
 
 👉 **खरीदार के लिए पूरी गाइड (setup, अपना नाम लगाना, अपना सर्वर):**
@@ -48,7 +48,7 @@
 | 📲 **WhatsApp रसीद** | फ़र्दे/रसीद का इमेज़ → WhatsApp पर भेजें |
 | 📱 **ऑफ़लाइन-फ़र्स्ट PWA** | इंटरनेट गए बिना भी चलता है, फिर सिंक हो जाता है |
 | 🔒 **PIN + एन्क्रिप्टेड वॉल्ट** | पापा का पन्ना 6 अंक के PIN से; Firebase वॉल्ट एन्क्रिप्टेड |
-| 🗄️ **डेटा कभी नहीं मिटता** | "डिलीट" = आर्काइव; वापस लाने का विकल्प हमेशा मौजूद |
+| 🗄️ **Archive + permanent delete** | "हिसाब क्लियर" वापस लायक; "हमेशा मिटाएँ" के marker से अपडेटेड ऐप में पुरानी sync copy से किसान वापस नहीं आता |
 | 📊 **मास्टर CSV** | किसान + काम + भुगतान — एक फ़ाइल, Excel/LibreOffice में खुलती है |
 | 🔐 **निजी परिवार मोड** | Gmail से लॉगिन — 10-15 लोग, एक हिसाब, बाहर वालों को कुछ नहीं दिखे |
 
@@ -208,9 +208,21 @@ python3 tools/test/round2_test.py       # 66 जाँच
 python3 tools/test/deep_qa_test.py       # हर व्यू का हर बटन (25/25)
 python3 tools/test/google_login_test.py  # Firebase Google लॉगिन (17/17)
 python3 tools/test/all.py               # पूरा सूट
+node tools/test/farmer_delete_test.js          # source — किसान delete + stale-sync regression
+TW_TEST_BUILT=1 node tools/test/farmer_delete_test.js  # वही जाँचें built index.html पर
 python3 tools/test/edge_shape.py        # Edge Function सुरक्षा-आकार (28/28)
 python3 tools/scan-secrets.py           # रिपॉ में कोई private secret नहीं ✅
 ```
+
+### किसान का स्थायी delete कैसे काम करता है
+
+- "हिसाब क्लियर"/archive पहले जैसा reversible रहता है। स्थायी delete के लिए `HÀNA` या `HANA` टाइप करना जरूरी है; एक ही नाम के linked किसान खाते और उनके खेत, काम, भुगतान, पुराना बकाया व बुकिंग हटते हैं। दूसरे किसान का डेटा नहीं छुआ जाता।
+- `deletions` में tombstone जाता है। Supabase के generic `tw_rows` और Firebase encrypted vault + plain mirror दोनों में marker sync होता है। हर pull से पहले **दोनों configured backends के marker** लागू होते हैं; कोई एक marker list fail हो तो किसी भी backend का data merge नहीं होता। स्थानीय मिटे IDs नए किसान को नहीं मिलते।
+- Farmer की sync identity नाम नहीं, **ID** है। Same-name stale row को `createdAt` से पहचाना जाता है: delete के बाद/उसी millisecond बना proven fresh ID sync होता रहता है, लेकिन बिना fresh proof वाली पुरानी same-name copy block होती है। Marker देर से आए तो भी existing stale farmer और उसके linked rows साफ होते हैं; unrelated data सुरक्षित रहता है।
+- Entry page marker पढ़कर deleted किसान/एंट्री छिपाता है और Save से ठीक पहले सूची फिर जाँचता है। Same-name stale ID भी select/write नहीं हो सकता; fresh `created_at` वाला नया किसान visible रहता है। Marker पढ़ने में network/RLS गलती होने पर write बंद रहता है। Offline push असफल रहे तो dirty state अगली कोशिश के लिए बचा रहता है।
+- Entry page को fresh-proof देने के लिए `supabase/functions/tw-api` और `smooth-function` के updated sources deploy करने होंगे (`created_at` farmer list + mirror में)। केवल static website deploy करने से deployed Edge Function अपने-आप update नहीं होता।
+- यह अपडेटेड app clients के लिए **tombstone-based logical deletion** है। Supabase के generic `tw_rows` में फिलहाल DELETE grant नहीं है, इसलिए पुरानी server rows वहां रह सकती हैं पर अपडेटेड ऐप उन्हें नहीं दिखाता/लौटाता; Firebase पर marker से मिली keys को targeted `null` PATCH से हटाया जाता है। पुराने app versions या सीधे API/BI export से डेटा हटने की गारंटी यह सुविधा नहीं देती। Deployed Firebase Rules की अलग जाँच जरूरी है।
+- Regression suite में backend calls mocked हैं; लाइव Supabase/Firebase पर destructive test नहीं चलाया गया।
 
 ---
 
