@@ -223,7 +223,7 @@ CFG.api = CFG.url + '/functions/v1/' + CFG.apiNames[0];
 var PIN = '';
 var FARMERS = [];
 /* मुख्य ऐप में permanent delete हुए IDs — entry page पर भी वही filter लगे */
-var DELETED_FARMERS = {}, DELETED_ROWS = { diary: {} };
+var DELETED_FARMERS = {}, DELETED_ROWS = { diary: {} }, DELETED_MARKERS = [];
 /* delete list successfully पढ़े बिना form से write fail-closed रहे */
 var ENTRY_READY = false;
 
@@ -357,10 +357,34 @@ async function refreshDeletedMarkers(){
   });
   DELETED_FARMERS = farmers;
   DELETED_ROWS = { diary:diary };
+  DELETED_MARKERS = rows.map(function(x){ return x.data || {}; });
   return true;
 }
+function deletionTime(v){
+  if(v==null||String(v).trim()==='') return 0;
+  var n=Number(v); if(isFinite(n)) return n>0?n:0;
+  var parsed=Date.parse(String(v)); return isNaN(parsed)?0:parsed;
+}
+function farmerDeleted(f){
+  if(!f) return true;
+  var id=String(f.id||'');
+  if(DELETED_FARMERS[id]) return true;
+  var name=normName(f.name); if(!name) return false;
+  for(var i=0;i<DELETED_MARKERS.length;i++){
+    var d=DELETED_MARKERS[i]||{};
+    if(normName(d.nameKey||d.name||'')!==name) continue;
+    var created=deletionTime(f.createdAt||f.created_at), deleted=deletionTime(d.deletedAt);
+    /* updatedAt stale device पर नया हो सकता है; fresh proof valid deletedAt +
+       createdAt है. same millisecond delete + recreate fresh माना जाता है. */
+    if(!(created>0&&deleted>0&&created>=deleted)){
+      DELETED_FARMERS[id]=true;
+      return true;
+    }
+  }
+  return false;
+}
 function visibleFarmers(list){
-  return (Array.isArray(list)?list:[]).filter(function(f){ return f && !DELETED_FARMERS[String(f.id)]; });
+  return (Array.isArray(list)?list:[]).filter(function(f){ return f && !farmerDeleted(f); });
 }
 function visibleEntries(list){
   return (Array.isArray(list)?list:[]).filter(function(e){

@@ -405,12 +405,46 @@
   const DELETE_LOCAL = { farmers: 'farmers', diary: 'entries', payments: 'payments', opening: 'openings', bookings: 'bookings' };
   const uniqueIds = (v) => Array.from(new Set((Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]))
     .filter((x) => x != null && String(x)).map((x) => String(x))));
+  const deletionTime = (v) => {
+    if (v == null || String(v).trim() === '') return 0;
+    const n = Number(v);
+    if (isFinite(n)) return n > 0 ? n : 0;
+    const parsed = Date.parse(String(v));
+    return isNaN(parsed) ? 0 : parsed;
+  };
+  const freshForDeletion = (d, value) => {
+    const createdAt = deletionTime(value), deletedAt = deletionTime(d.deletedAt);
+    /* valid deletedAt + same millisecond delete/recreate fresh हो सकता है;
+       missing createdAt या deletedAt कभी fresh proof नहीं. updatedAt use नहीं होता. */
+    return createdAt > 0 && deletedAt > 0 && createdAt >= deletedAt;
+  };
+  function deletionNameHit(d, row, local) {
+    const marker = TW.normName(d.nameKey || d.name || '');
+    if (!marker) return false;
+    return [row && row.name, row && row.farmer, row && row.farmerName, local && local.name]
+      .some((name) => !!TW.normName(name) && TW.normName(name) === marker);
+  }
+  function staleFarmerForMarker(d, row) {
+    const id = String(row && row.id || '');
+    const local = id && TW.farmerById ? TW.farmerById(id) : null;
+    if (!deletionNameHit(d, row, local)) return false;
+    const createdAt = deletionTime(row.createdAt || row.created_at) || deletionTime(local && local.createdAt);
+    return !freshForDeletion(d, createdAt);
+  }
+  function staleLinkedForMarker(d, row, farmerId) {
+    const local = farmerId && TW.farmerById ? TW.farmerById(farmerId) : null;
+    if (!deletionNameHit(d, row, local)) return false;
+    /* linked row का अपना नया timestamp काफी नहीं; referenced farmer fresh होना चाहिए. */
+    const createdAt = deletionTime(local && local.createdAt) ||
+      deletionTime(row.farmerCreatedAt || row.farmer_created_at);
+    return !freshForDeletion(d, createdAt);
+  }
 
   function normalizeDeletion(d) {
     if (!d) return null;
     const farmerIds = uniqueIds(d.farmerIds && d.farmerIds.length ? d.farmerIds : d.farmerId);
     if (!farmerIds.length) return null;
-    const deletedAt = Number(d.deletedAt) || 0;
+    const deletedAt = deletionTime(d.deletedAt);
     const rows = {};
     Object.keys(DELETE_LOCAL).forEach((t) => { rows[t] = uniqueIds(d.rows && d.rows[t]); });
     return {
@@ -418,12 +452,13 @@
       farmerId: String(d.farmerId || farmerIds[0]),
       farmerIds: farmerIds,
       name: String(d.name || ''), nameKey: String(d.nameKey || TW.normName(d.name || '')),
-      deletedAt: deletedAt, updatedAt: Number(d.updatedAt) || deletedAt,
+      deletedAt: deletedAt, updatedAt: deletionTime(d.updatedAt) || deletedAt,
       rows: rows
     };
   }
 
-  /* कोई sync row किस delete marker से रोकी जाएगी? */
+  /* कोई sync row किस delete marker से रोकी जाएगी? Direct ID/captured row ID
+     हमेशा block होता है. Same-name match में केवल proven fresh ID छूटता है. */
   TW.deletionForRow = function (table, row) {
     if (!row || table === 'deletions' || !DELETE_LOCAL[table]) return null;
     const id = String(row.id || '');
@@ -434,6 +469,8 @@
       if (!d) continue;
       const farmerHit = table === 'farmers' ? d.farmerIds.indexOf(id) >= 0 : d.farmerIds.indexOf(farmerId) >= 0;
       if (farmerHit || (d.rows[table] || []).indexOf(id) >= 0) return d;
+      const staleName = table === 'farmers' ? staleFarmerForMarker(d, row) : staleLinkedForMarker(d, row, farmerId);
+      if (staleName) return d;
     }
     return null;
   };
@@ -444,10 +481,17 @@
     return TW.db.deletions.some((d) => !!normalizeDeletion(d));
   };
 
-  /* marker के farmer + captured row IDs — दोनों तरह की पुरानी कॉपी हटाओ */
+  /* marker के farmer + captured row IDs — दोनों तरह की पुरानी कॉपी हटाओ.
+     Marker late आने पर already-local stale same-name IDs भी शामिल करो;
+     proven fresh IDs और unrelated farmers/linked rows सुरक्षित रहेंगे. */
   TW.purgeDeletion = function (input) {
     const d = normalizeDeletion(input);
     if (!d || !TW.db) return 0;
+    const farmerIds = d.farmerIds.slice();
+    (TW.db.farmers || []).forEach((row) => {
+      const id = String(row && row.id || '');
+      if (id && farmerIds.indexOf(id) < 0 && staleFarmerForMarker(d, row)) farmerIds.push(id);
+    });
     let removed = 0;
     Object.keys(DELETE_LOCAL).forEach((t) => {
       const key = DELETE_LOCAL[t];
@@ -457,13 +501,13 @@
         const id = String(r && r.id || '');
         const farmerId = String(r && (r.farmerId || r.farmer_id) || '');
         const hit = rowIds.indexOf(id) >= 0 ||
-          (t === 'farmers' ? d.farmerIds.indexOf(id) >= 0 : d.farmerIds.indexOf(farmerId) >= 0);
+          (t === 'farmers' ? farmerIds.indexOf(id) >= 0 : farmerIds.indexOf(farmerId) >= 0);
         if (hit) removed++;
         return !hit;
       });
     });
     TW.db.fields = (TW.db.fields || []).filter((f) => {
-      const hit = d.farmerIds.indexOf(String(f && f.farmerId || '')) >= 0;
+      const hit = farmerIds.indexOf(String(f && f.farmerId || '')) >= 0;
       if (hit) removed++;
       return !hit;
     });
@@ -489,7 +533,7 @@
       Object.keys(DELETE_LOCAL).forEach((t) => {
         merged.rows[t] = uniqueIds(((ex.rows && ex.rows[t]) || []).concat((d.rows && d.rows[t]) || []));
       });
-      merged.updatedAt = Math.max(Number(ex.updatedAt) || 0, Number(d.updatedAt) || 0);
+      merged.updatedAt = Math.max(deletionTime(ex.updatedAt), deletionTime(d.updatedAt));
       effective = normalizeDeletion(merged);
       TW.db.deletions[idx] = effective;
       if (JSON.stringify(effective) !== before) changed = 1;

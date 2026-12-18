@@ -112,11 +112,39 @@ check('delete localStorage mein turant persist hota hai',
 const replacement = TW.ensureFarmer('रामजी यादव', '9999999999', 'नया गाँव');
 check('usi naam ke naye farmer ko fresh ID milti hai', replacement.created && replacement.farmer.id === 'K004');
 check('naya farmer purane delete marker se block nahi hota', !TW.isFarmerDeleted(replacement.farmer.id));
+const replacementPayload = TW.sync.buildPayload(TW.sync.TABLES.farmers, [replacement.farmer])[0];
+check('farmer createdAt sync payload aur fromRow round-trip mein preserve hota hai',
+  Number(replacementPayload.createdAt) === Number(replacement.farmer.createdAt) &&
+  Number(TW.sync.TABLES.farmers.fromRow(replacementPayload).createdAt) === Number(replacement.farmer.createdAt));
+const zeroCreatedPayload = TW.sync.buildPayload(TW.sync.TABLES.farmers,
+  [Object.assign({}, replacement.farmer, { createdAt: 0 })])[0];
+check('numeric zero createdAt galat Date.parse date nahi banta', zeroCreatedPayload.createdAt === 0);
 
 // Simulate stale rows arriving from Firebase/Supabase after deletion.
 TW.sync.mergeTable('farmers', [{ id: 'K001', name: 'रामजी यादव', mobile: 'old', village: 'old', note: '[tw:K001]', updatedAt: 1 }]);
 check('stale farmer sync se wapas nahi aata', !TW.farmerById('K001'));
 check('stale same-name row naye farmer ko overwrite nahi karta', TW.farmerById('K004').phone === '9999999999');
+
+// Reproduce the reported return-after-refresh with a different remote ID.
+// Name-only matching used to overwrite K004; ID-only matching alone would
+// incorrectly resurrect K999 as another visible same-name account.
+TW.sync.mergeTable('farmers', [{ id: 'K999', name: 'रामजी यादव', mobile: 'OLD', note: '[tw:K999]', updatedAt: now + 1000 }]);
+check('unknown stale same-name ID na overwrite karta hai na wapas aata hai',
+  !TW.farmerById('K999') && TW.farmerById('K004').phone === '9999999999');
+TW.sync.mergeTable('farmers', [{ id: 'K1000', name: 'रामजी यादव', mobile: 'NEW', note: '[tw:K1000]',
+  createdAt: now + 2000, updatedAt: now + 2000 }]);
+check('explicit fresh createdAt wala same-name remote ID safe sync hota hai',
+  !!TW.farmerById('K1000') && TW.farmerById('K1000').phone === 'NEW' &&
+  Number(TW.farmerById('K1000').createdAt) === now + 2000 &&
+  TW.farmerById('K004').phone === '9999999999' && TW.farmerById('K004').id !== TW.farmerById('K1000').id);
+
+// A legacy update has no createdAt; the existing local fresh ID is its proof.
+// Equality covers delete and recreate happening within the same millisecond.
+replacement.farmer.createdAt = deleted.deletedAt;
+TW.sync.mergeTable('farmers', [{ id: 'K004', name: 'रामजी यादव', mobile: 'FRESH-UPDATE', note: '[tw:K004]', updatedAt: now + 3000 }]);
+check('same-ms fresh local ID ka legacy remote update block nahi hota',
+  TW.farmerById('K004').phone === 'FRESH-UPDATE' && TW.farmerById('K1000').phone === 'NEW');
+
 TW.sync.mergeTable('diary', [{ id: 'e1', seq_no: 1, date: '2026-01-01', farmer_id: 'K001', bill: 100, total_paid: 0, note: '[tw:e1]', updatedAt: 1 }]);
 TW.sync.mergeTable('payments', [{ id: 'p1', date: '2026-01-01', farmer_id: 'K001', amount: 100, note: '[tw:p1]', updatedAt: 1 }]);
 TW.sync.mergeTable('opening', [{ id: 'o1', farmer_id: 'K001', amount: 100, note: '[tw:o1]', updatedAt: 1 }]);
@@ -182,6 +210,11 @@ check('SQL write guard household-scoped hai aur marker/fresh-ID rules rakhta hai
 check('SQL guard teeno setup paths aur standalone migration mein same hai',
   ['schema.sql', 'private-mode.sql', 'SETUP-ONE-PASTE.sql'].every((name) =>
     fs.readFileSync(path.join(ROOT, 'supabase', name), 'utf8').includes(deletionGuard.trim())));
+check('Edge farmer list aur mirror fresh createdAt proof dete hain',
+  ['tw-api', 'smooth-function'].every((name) => {
+    const source = fs.readFileSync(path.join(ROOT, 'supabase', 'functions', name, 'index.ts'), 'utf8');
+    return source.includes('label,status,created_at') && source.includes('createdAt: (data && data.created_at)');
+  }));
 
 function reply(data, status = 200) {
   const text = typeof data === 'string' ? data : JSON.stringify(data == null ? null : data);
@@ -439,6 +472,111 @@ async function mockedBackendChecks() {
   if (previousAuth) TW.auth = previousAuth; else delete TW.auth;
 }
 
+async function crossBackendMarkerChecks() {
+  const S = TW.sync;
+  const previousAuth = TW.auth;
+  TW.auth = { tokenSync: () => 'member-jwt', user: () => ({ id: 'member-1' }), token: async () => 'member-jwt' };
+  localStorage.setItem('tw_vault_v1', JSON.stringify({ id: 'v' + '1'.repeat(32), key: '22'.repeat(32), created: now }));
+  localStorage.setItem('tw_fb_auth_v1', JSON.stringify({
+    email: 'offline@test.invalid', idToken: 'fb-token', expiresAt: Date.now() + 3600000
+  }));
+  localStorage.setItem('tw_sb_hb_v1', String(Date.now()));
+  localStorage.setItem('tw_sync_cfg_v2', JSON.stringify({
+    firebase: { on: true, projectId: 'firebase-test', apiKey: 'test', dbUrl: 'https://firebase.test', authDomain: '' },
+    supabase: { on: true, url: 'https://sb.test', key: 'public-key', table: 'tw_rows' },
+    auto: false, pollSec: 9999, includeDemo: false
+  }));
+
+  let fbMarkerStatus = 200, sbMarkerStatus = 503;
+  let fbFarmerReads = 0, sbBulkReads = 0;
+  const stale = { id: 'K001', name: 'रामजी यादव', mobile: 'OLD', note: '[tw:K001]', updatedAt: now + 1000 };
+  context.fetch = async (url, opts = {}) => {
+    const call = String(url);
+    const method = String(opts.method || 'GET').toUpperCase();
+    if (method === 'GET' && call.includes('/deletions.json')) {
+      return fbMarkerStatus === 200 ? reply({}) : reply({ message: 'firebase marker offline' }, fbMarkerStatus);
+    }
+    if (method === 'GET' && call.includes('/farmers.json')) { fbFarmerReads++; return reply({ K001: stale }); }
+    if (method === 'GET' && call.includes('tbl=eq.deletions')) {
+      return sbMarkerStatus === 200 ? reply([]) : reply({ message: 'supabase marker offline' }, sbMarkerStatus);
+    }
+    if (method === 'GET' && call.includes('/rest/v1/tw_rows')) {
+      sbBulkReads++;
+      return reply([{ tbl: 'farmers', data: stale }]);
+    }
+    return reply({});
+  };
+
+  TW.reset(false); TW.db.deletions = []; TW.db.farmers = [];
+  fbFarmerReads = 0; sbBulkReads = 0;
+  const fbDataResult = await S.pull('farmers');
+  check('Supabase marker fail ho to Firebase ka stale farmer bhi merge nahi hota',
+    fbFarmerReads === 0 && !TW.farmerById('K001') && fbDataResult.ok === false);
+
+  fbMarkerStatus = 503; sbMarkerStatus = 200;
+  TW.reset(false); TW.db.deletions = []; TW.db.farmers = [];
+  fbFarmerReads = 0; sbBulkReads = 0;
+  const sbDataResult = await S.pull('farmers');
+  check('Firebase marker fail ho to Supabase ka stale farmer bhi merge nahi hota',
+    sbBulkReads === 0 && !TW.farmerById('K001') && sbDataResult.ok === false);
+
+  if (previousAuth) TW.auth = previousAuth; else delete TW.auth;
+}
+
+async function lateMarkerCleanupChecks() {
+  const S = TW.sync;
+  const deletedAt = Number(markerPayload.deletedAt) || now;
+  const name = markerPayload.name;
+  TW.reset(false);
+  TW.db.deletions = [];
+  const stale = farmer('K999', name); stale.createdAt = deletedAt - 1000;
+  const freshEqual = farmer('K2000', name); freshEqual.createdAt = deletedAt;
+  const freshRemote = farmer('K1000', name); freshRemote.createdAt = deletedAt + 1000;
+  TW.db.farmers = [stale, freshEqual, freshRemote, farmer('K003', 'सीता देवी')];
+  ['fields', 'entries', 'payments', 'openings', 'bookings'].forEach((key, i) => {
+    TW.db[key] = ['K999', 'K2000', 'K1000', 'K003'].map((fid, j) => linked(key + '_' + j, fid));
+  });
+
+  // Marker arrives after the stale row is already local.
+  S.mergeTable('deletions', [markerPayload]);
+  const linkedClean = ['fields', 'entries', 'payments', 'openings', 'bookings'].every((key) =>
+    !TW.db[key].some((r) => r.farmerId === 'K999') &&
+    TW.db[key].some((r) => r.farmerId === 'K2000') &&
+    TW.db[key].some((r) => r.farmerId === 'K1000') &&
+    TW.db[key].some((r) => r.farmerId === 'K003'));
+  check('late marker existing stale same-name farmer aur saare linked rows saaf karta hai',
+    !TW.farmerById('K999') && !!TW.farmerById('K2000') && !!TW.farmerById('K1000') &&
+    !!TW.farmerById('K003') && linkedClean);
+
+  S.mergeTable('diary', [
+    { id: 'e999_new', seq_no: 90, date: '2026-03-01', farmer: name, farmer_id: 'K999', bill: 90, note: '[tw:e999_new]', updatedAt: now + 4000 },
+    { id: 'e1000_new', seq_no: 91, date: '2026-03-01', farmer: name, farmer_id: 'K1000', bill: 91, note: '[tw:e1000_new]', updatedAt: now + 4000 }
+  ]);
+  check('stale unknown farmer ki nai linked row block aur fresh farmer ki row allowed rehti hai',
+    !TW.entryById('e999_new') && !!TW.entryById('e1000_new'));
+
+  // An old backup can contain the same already-resurrected unknown ID.
+  const backup = JSON.parse(JSON.stringify(TW.db));
+  backup.deletions = [];
+  const backupStale = farmer('K998', name); backupStale.createdAt = deletedAt - 1;
+  const backupFresh = farmer('K1001', name); backupFresh.createdAt = deletedAt + 1;
+  backup.farmers.push(backupStale, backupFresh);
+  backup.entries.push(linked('e998', 'K998'), linked('e1001', 'K1001'));
+  TW.importJSON(JSON.stringify(backup));
+  check('old backup mein stale same-name ID purge aur fresh ID preserve hota hai',
+    !TW.farmerById('K998') && !TW.entryById('e998') &&
+    !!TW.farmerById('K1001') && !!TW.entryById('e1001') && !!TW.farmerById('K003'));
+
+  TW.reset(false); TW.db.deletions = [];
+  const epochFresh = farmer('KZERO', name); epochFresh.createdAt = 1000;
+  TW.db.farmers = [epochFresh]; TW.db.entries = [linked('e_zero', 'KZERO')];
+  TW.applyDeletion(Object.assign({}, markerPayload, {
+    id: 'farmer_zero', farmerId: 'KZ', farmerIds: ['KZ'], deletedAt: 0, updatedAt: 0, rows: {}
+  }));
+  check('zero deletedAt galat date nahi banta aur incomplete marker fail-closed rehta hai',
+    !TW.farmerById('KZERO') && !TW.entryById('e_zero') && TW.db.deletions[0].deletedAt === 0);
+}
+
 function makeEntryContext(fetchImpl, session) {
   const elements = {};
   function element(id) {
@@ -517,6 +655,46 @@ async function entryPageChecks() {
   check('entry save guard deleted/stale farmer ko write nahi karne deta',
     !okPage.apiCalls.some((c) => c.action === 'write-entry'));
 
+  const sameNameMarkers = markerRows.concat([{ id: 'deletions_farmer_KOLD', data: {
+    id: 'farmer_KOLD', farmerId: 'KOLD', farmerIds: ['KOLD'], name: 'Incomplete Marker',
+    nameKey: 'incomplete marker', deletedAt: 0, updatedAt: 0, rows: {}
+  } }]);
+  const sameNamePage = makeEntryContext(async (url) => {
+    if (String(url).includes('/rest/v1/tw_entries')) return reply([]);
+    return markerReply(url, sameNameMarkers);
+  }, { access_token: 'member-jwt', expires_at: Date.now() + 3600000 });
+  const entryDeletedAt = Number(markerPayload.deletedAt) || now;
+  const sameNameFarmers = [
+    { id: 'K999', name: markerPayload.name },
+    { id: 'K2000', name: markerPayload.name, created_at: new Date(entryDeletedAt).toISOString() },
+    { id: 'K1000', name: markerPayload.name, created_at: new Date(entryDeletedAt + 2000).toISOString() },
+    { id: 'K5000', name: 'Incomplete Marker', created_at: new Date(entryDeletedAt + 2000).toISOString() },
+    { id: 'K003', name: 'सीता देवी' }
+  ];
+  sameNamePage.context.api = async (action, body) => {
+    sameNamePage.apiCalls.push({ action, body });
+    return action === 'farmers' ? { ok: true, farmers: sameNameFarmers } : { ok: true, entry: {} };
+  };
+  await sameNamePage.context.loadFarmers();
+  check('entry same-name stale ID hidden aur fresh/unrelated IDs visible rehte hain',
+    !sameNamePage.context.FARMERS.some((f) => f.id === 'K999' || f.id === 'K5000') &&
+    ['K2000', 'K1000', 'K003'].every((id) => sameNamePage.context.FARMERS.some((f) => f.id === id)) &&
+    sameNamePage.context.DELETED_FARMERS.K999 === true && sameNamePage.context.DELETED_FARMERS.K5000 === true &&
+    sameNamePage.context.deletionTime(0) === 0 &&
+    JSON.stringify(sameNamePage.context.visibleEntries([
+      { id: 'e999', farmer_id: 'K999' }, { id: 'e2000', farmer_id: 'K2000' },
+      { id: 'e1000', farmer_id: 'K1000' }, { id: 'e5000', farmer_id: 'K5000' }, { id: 'e3', farmer_id: 'K003' }
+    ]).map((e) => e.id)) === JSON.stringify(['e2000', 'e1000', 'e3']));
+  const sameNameRejected = sameNamePage.context.pickFarmer('K999', markerPayload.name);
+  const sameNameAccepted = sameNamePage.context.pickFarmer('K1000', markerPayload.name);
+  check('entry same-name stale pick reject aur fresh pick accept karta hai',
+    sameNameRejected === false && sameNameAccepted === true && sameNamePage.context.$('farmer').value === 'K1000');
+  sameNamePage.context.$('farmer').value = 'K999'; sameNamePage.context.$('farmerName').value = markerPayload.name;
+  sameNamePage.context.$('eQty').value = '1';
+  await sameNamePage.elements.saveBtn.listeners.click();
+  check('entry same-name stale ID save/write bhi block karta hai',
+    !sameNamePage.apiCalls.some((c) => c.action === 'write-entry'));
+
   // Farmer delete initial load ke baad ho, tab bhi save se pehle fresh check roke.
   okMarkerRows = markerRows.concat([{ id: 'deletions_farmer_K003', data: {
     id: 'farmer_K003', farmerId: 'K003', farmerIds: ['K003'], name: 'सीता देवी',
@@ -563,7 +741,8 @@ async function entryPageChecks() {
   nfOkPage.context.FARMERS = []; nfOkPage.context.entryReady(true); nfOkPage.context.$('nfName').value = 'रामजी यादव';
   nfOkPage.context.api = async (action, body) => {
     nfOkPage.apiCalls.push({ action, body });
-    return { ok: true, farmer: { id: 'K004', name: 'रामजी यादव' } };
+    return { ok: true, farmer: { id: 'K004', name: 'रामजी यादव',
+      created_at: new Date((Number(markerPayload.deletedAt) || now) + 2000).toISOString() } };
   };
   await nfOkPage.elements.nfSave.listeners.click();
   check('entry new-farmer fresh ID purane same-name marker se block nahi hota',
@@ -614,6 +793,8 @@ async function entryPageChecks() {
 
 Promise.resolve()
   .then(mockedBackendChecks)
+  .then(crossBackendMarkerChecks)
+  .then(lateMarkerCleanupChecks)
   .then(entryPageChecks)
   .then(() => console.log('\nFarmer delete regression: ALL CHECKS PASSED'))
   .catch((e) => { console.error('\nFarmer delete regression FAILED:', e && e.stack || e); process.exitCode = 1; });

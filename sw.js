@@ -5,10 +5,11 @@
    • आइकन/CSS → पहले कैश (तेज़)
    • नया build आते ही पुराना कैश अपने आप हट जाता है
    ============================================================= */
-const VERSION = 'tw-shell-v2';
+const VERSION = 'tw-shell-v3';
 const CORE = [
   './',
   './index.html',
+  './entry.html',
   './config.js',
   './manifest.webmanifest',
   './assets/icon.svg',

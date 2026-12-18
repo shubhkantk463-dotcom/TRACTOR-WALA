@@ -105,6 +105,14 @@
 
   /* ---------------- छोटे हेल्पर ---------------- */
   const num = (v) => (TW.num ? TW.num(v) : parseFloat(v) || 0);
+  const timeValue = (v) => {
+    if (v == null || String(v).trim() === '') return 0;
+    const n = Number(v);
+    /* Date.parse('0') year-2000 बना देता है; numeric zero/negative date नहीं. */
+    if (isFinite(n)) return n > 0 ? n : 0;
+    const parsed = Date.parse(String(v));
+    return isNaN(parsed) ? 0 : parsed;
+  };
   const esc = (s) => (TW.esc ? TW.esc(s) : String(s == null ? '' : s));
   const label = (farmerId) => {
     const f = TW.farmerById ? TW.farmerById(farmerId) : null;
@@ -158,6 +166,7 @@
         const acres = TW.sum ? TW.sum(fl, (x) => x.area) : 0;
         return stamp({
           id: f.id, name: f.name, mobile: f.phone || '', village: f.village || '',
+          createdAt: timeValue(f.createdAt),
           farm_name: main, acres: acres, status: f.status || 'चालू',
           done: f.done ? 1 : 0, done_at: f.doneAt || '',
           archived: f.archived ? 1 : 0, archived_at: f.archivedAt || '',
@@ -165,13 +174,18 @@
         });
       },
       fromRow(r) {
-        return {
+        const out = {
           id: untag(r.note) || r.id,
           name: r.name || '', phone: r.mobile || '', village: r.village || '',
           note: stripTag(r.note), status: r.status || 'चालू',
           done: Number(r.done) ? true : false, doneAt: r.done_at || '',
           archived: Number(r.archived) ? true : false, archivedAt: r.archived_at || ''
         };
+        /* Missing createdAt ko 0 se overwrite mat karo; इसकी मौजूदगी ही
+           same-name delete marker में fresh-ID का proof है. */
+        const createdAt = timeValue(r.createdAt || r.created_at);
+        if (createdAt) out.createdAt = createdAt;
+        return out;
       }
     },
     opening: {
@@ -1301,7 +1315,7 @@
       tables: MIRROR_TABLES,
       schema: {
         deletions: ['id', 'farmerId', 'farmerIds', 'name', 'nameKey', 'deletedAt', 'updatedAt', 'rows'],
-        farmers: ['id', 'name', 'mobile', 'village', 'farm_name', 'acres', 'status', 'note'],
+        farmers: ['id', 'name', 'mobile', 'village', 'createdAt', 'farm_name', 'acres', 'status', 'note'],
         diary: ['id', 'seq_no', 'date', 'time', 'farmer', 'farmer_id', 'farm_name', 'crop', 'work',
           'unit', 'qty', 'rate_manual', 'cash', 'online', 'bill', 'total_paid', 'due', 'season', 'note'],
         payments: ['id', 'date', 'farmer', 'farmer_id', 'amount', 'mode', 'note'],
@@ -1678,15 +1692,18 @@
       /* खाली टेबल-लाइन (सिर्फ़ ID वाली) असली रिकॉर्ड नहीं है */
       if (t === 'farmers' && !String(obj.name || '').trim()) return;
       /* पुरानी sync copy को farmer delete के बाद कभी वापस न जोड़ो */
-      const deleted = TW.deletionForRow ? TW.deletionForRow(t, obj) : null;
+      /* raw row में farmer नाम/createdAt हो तो वह भी जाँचो; fromRow के बाद
+         note-tag ID और local fresh-farmer fallback deletionMatch खुद देखता है. */
+      const deleted = deletionMatch(t, rw);
       if (deleted) {
         if (TW.applyDeletion) changed += TW.applyDeletion(deleted);
         return;
       }
       let ex = byId[obj.id];
 
-      /* नाम से मिलान (ड्राइवर/हाज़िरी/पगार/बुकिंग) */
-      if (!ex && obj.name) ex = local.find((x) => x.name && x.name === obj.name);
+      /* नाम से मिलान (ड्राइवर/हाज़िरी/पगार/बुकिंग) — farmer कभी नहीं:
+         same-name UI grouping अलग चीज़ है, sync identity ID ही है. */
+      if (!ex && t !== 'farmers' && obj.name) ex = local.find((x) => x.name && x.name === obj.name);
       if (!ex && t === 'attendance') {
         const nm = (stripTag(rw.note || '') || '').split(' ')[0];
         ex = local.find((x) => x.date === obj.date && nm && x.driverName === nm);
@@ -1717,7 +1734,10 @@
         if (diff) changed++;
       } else {
         const fresh = Object.assign({}, obj);
-        fresh.createdAt = Date.now(); fresh.updatedAt = Date.now();
+        /* Remote creation time preserve करो; arrival time से replace करने पर
+           fresh-ID proof अगली pull/reload में बदल सकता था. */
+        fresh.createdAt = timeValue(obj.createdAt) || Date.now();
+        fresh.updatedAt = Date.now();
         const rts = Number((rw && rw.data && rw.data.updatedAt) || (rw && rw.updatedAt) || 0);
         if (rts > 0) fresh.updatedAt = rts;
         if (t === 'expenses') {
@@ -1746,20 +1766,22 @@
     const doFb = c.firebase.on;
     const doSb = !!(c.supabase && c.supabase.on && c.supabase.url && c.supabase.key);
     if (!doFb && !doSb) return { ok: false, changed: 0 };
-    let changed = 0;
     const tables = only ? [only] : Object.keys(TABLES).filter((t) => t !== 'settings');
+
+    /* Global marker gate: एक backend का marker दूसरे backend के data से पहले
+       लागू होना जरूरी है. किसी भी configured marker की failure पर दोनों
+       backends का non-marker data रुके — वरना पुरानी copy बीच में लौट सकती है. */
+    const pre = await preflightDeletionMarkers(c, doFb, doSb);
+    let changed = pre.changed;
+    let ok = !pre.errors.firebase && !pre.errors.supabase;
+    const markersOk = ok;
+    const markerError = pre.errors.firebase || pre.errors.supabase || '';
 
     if (doFb) {
       S.state.firebase.state = 'busy'; paintPill();
+      const denied = markersOk ? [] : ['deletions'];
       try {
-        const denied = [];
-        let markerRows = [];
-        try {
-          /* हर pull (table-specific भी) marker-first; failure पर कुछ भी merge नहीं. */
-          markerRows = await fbPullTable('deletions', true);
-        } catch (e2) { denied.push('deletions'); }
-        if (!denied.length) {
-          changed += mergeTable('deletions', markerRows);
+        if (markersOk) {
           const otherTables = tables.filter((t) => t !== 'deletions');
           if (only) {
             for (const t of otherTables) {
@@ -1770,7 +1792,7 @@
             }
           } else if (otherTables.length) {
             try {
-              /* marker अलग से पक्का करने के बाद सारा वॉल्ट एक call में. */
+              /* global preflight के बाद सारा वॉल्ट एक call में. */
               const byTbl = await fbPullAll();
               for (const t of otherTables) {
                 const rows = byTbl[t] || [];
@@ -1788,67 +1810,78 @@
           }
         }
         if (denied.length) {
+          ok = false;
           const noAuth = !S.fbAuthUser || !S.fbAuthUser();
-          S.state.firebase = { on: true, state: 'err', msg: noAuth
-            ? 'लॉगिन चाहिए — नीचे बटन से साइन-इन करें'
-            : 'कुछ टेबल नहीं पढ़ी जा सकीं (' + denied.length + ')' };
-          log('Firebase: ये टेबल नहीं पढ़ी जा सकीं — ' + denied.join(', ')
-            + (noAuth ? ' (साइन-इन चाहिए)' : ' (Rules की अनुमति देखें)'), 'warn');
+          S.state.firebase = { on: true, state: 'err', msg: !markersOk
+            ? 'Delete marker पूरी तरह नहीं मिले — data merge रुका'
+            : (noAuth ? 'लॉगिन चाहिए — नीचे बटन से साइन-इन करें'
+              : 'कुछ टेबल नहीं पढ़ी जा सकीं (' + denied.length + ')') };
+          log(!markersOk ? 'Firebase data merge रुका — delete marker gate: ' + markerError
+            : 'Firebase: ये टेबल नहीं पढ़ी जा सकीं — ' + denied.join(', ')
+              + (noAuth ? ' (साइन-इन चाहिए)' : ' (Rules की अनुमति देखें)'), 'warn');
         } else {
           S.state.firebase = { on: true, state: 'ok', msg: '✓ ताज़ा' };
         }
       } catch (e) {
+        ok = false;
         S.state.firebase = { on: true, state: 'err', msg: e.message };
         log('Firebase से पढ़ना रुका: ' + e.message, 'err');
       }
       paintPill();
     }
 
-    if (c.supabase && c.supabase.on) {
+    if (doSb) {
       S.state.supabase.state = 'busy'; paintPill();
-      let sbErr = '';
-      try {
-        /* पहले पूरी marker list; असफल/अधूरी हुई तो bulk rows merge नहीं होंगे. */
-        const deletionRows = await sbReadDeletionMarkers(c.supabase);
-        const byTbl = { deletions: deletionRows || [] };
-        if (!only || only !== 'deletions') Object.assign(byTbl, await sbReadAll(c.supabase));
-        byTbl.deletions = deletionRows || [];       /* bulk की अधूरी list को replace करो */
-        if (only && only !== 'deletions') changed += mergeTable('deletions', byTbl.deletions);
-        for (const t of tables) {
-          try {
-            const rows = byTbl[t] || [];
-            if (!rows.length) continue;
-            changed += mergeTable(t, rows);
-          } catch (e2) { if (!sbErr) sbErr = e2.message; }
+      let sbErr = markersOk ? '' : markerError;
+      if (!markersOk) {
+        S.state.supabase = { on: true, state: 'err', msg: 'Delete marker पूरी तरह नहीं मिले — data merge रुका' };
+        log('Supabase data merge रुका — delete marker gate: ' + sbErr, 'err');
+      } else {
+        try {
+          /* Markers preflight में apply हो चुके हैं; अब सिर्फ़ data पढ़ो. */
+          const byTbl = {};
+          if (!only || only !== 'deletions') Object.assign(byTbl, await sbReadAll(c.supabase));
+          for (const t of tables) {
+            if (t === 'deletions') continue;
+            try {
+              const rows = byTbl[t] || [];
+              if (!rows.length) continue;
+              changed += mergeTable(t, rows);
+            } catch (e2) { if (!sbErr) sbErr = e2.message; }
+          }
+          if (sbErr) {
+            ok = false;
+            S.state.supabase = { on: true, state: 'err', msg: sbErr };
+            log('Supabase से पढ़ना रुका: ' + sbErr, 'err');
+          } else {
+            S.state.supabase = { on: true, state: 'ok', msg: '✓ ताज़ा' };
+          }
+        } catch (e) {
+          ok = false;
+          S.state.supabase = { on: true, state: 'err', msg: e.message };
+          log('Supabase से पढ़ना रुका: ' + e.message, 'err');
         }
-        if (sbErr) {
-          S.state.supabase = { on: true, state: 'err', msg: sbErr };
-          log('Supabase से पढ़ना रुका: ' + sbErr, 'err');
-        } else {
-          S.state.supabase = { on: true, state: 'ok', msg: '✓ ताज़ा' };
-        }
-      } catch (e) {
-        S.state.supabase = { on: true, state: 'err', msg: e.message };
-        log('Supabase से पढ़ना रुका: ' + e.message, 'err');
       }
       paintPill();
     }
 
-    /* सिंक के बाद ड्राइवर का लिंक नाम से वापस जोड़ो (डायरी ड्राइवर से पहले मिलती है) */
-    try {
-      const fixed = TW.resolveEntryDrivers ? TW.resolveEntryDrivers() : 0;
-      if (fixed) changed += fixed;
-    } catch (e) {}
+    /* Marker gate fail होने पर local data में भी कोई secondary merge नहीं. */
+    if (markersOk) {
+      try {
+        const fixed = TW.resolveEntryDrivers ? TW.resolveEntryDrivers() : 0;
+        if (fixed) changed += fixed;
+      } catch (e) {}
+    }
 
     if (changed) {
-      TW.save(true, true);   /* सर्वर से आया हिसाब — वापस न भेजें (लूप नहीं) */
+      TW.save(true, true);   /* marker/purge भी तुरंत persist हों */
       log('सर्वर से ' + changed + ' नई/बदली हुई पंक्ति आई', 'ok');
       try { TW.app && TW.app.render && TW.app.render(); } catch (e) {}
     }
     saveCfg({ lastPull: Date.now() });
     /* डेटाबेस में गतिविधि दर्ज़ करो — ताकि प्रोजेक्ट 7 दिन खाली न रहे (पॉज़ न हो) */
     try { await sbHeartbeat(false); } catch (e) {}
-    return { ok: true, changed: changed };
+    return { ok: ok, changed: changed, errors: pre.errors };
   }
   S.pull = pull;
 
