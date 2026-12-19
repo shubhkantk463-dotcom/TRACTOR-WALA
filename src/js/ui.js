@@ -89,7 +89,10 @@
     const t = document.createElement('div');
     t.className = 'toast ' + type;
     const ic = type === 'ok' ? 'check' : type === 'err' ? 'alert' : 'bell';
-    t.innerHTML = '<span class="t-ic">' + UI.svg(ic) + '</span><span>' + msg + '</span>';
+    t.innerHTML = '<span class="t-ic">' + UI.svg(ic) + '</span>';
+    const message = document.createElement('span');
+    message.textContent = String(msg ?? '');
+    t.appendChild(message);
     root.appendChild(t);
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, ms);
     return t;

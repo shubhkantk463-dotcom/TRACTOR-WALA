@@ -35,8 +35,8 @@
   --paper-lo:     #ebdfc7;
   --ink:          #241c14;
   --ink-2:        #55463a;
-  --ink-3:        #8a7864;
-  --ink-4:        #b3a48e;
+  --ink-3:        #665643;
+  --ink-4:        #6b5a48;
 
   
   --earth:        #8a5a2b;
@@ -957,7 +957,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
 
 </style>
-<meta name="build" content="2026-12-18 17:43">
+<meta name="build" content="2026-12-19 01:46">
 </head>
 <body>
 
@@ -2142,7 +2142,10 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const t = document.createElement('div');
     t.className = 'toast ' + type;
     const ic = type === 'ok' ? 'check' : type === 'err' ? 'alert' : 'bell';
-    t.innerHTML = '<span class="t-ic">' + UI.svg(ic) + '</span><span>' + msg + '</span>';
+    t.innerHTML = '<span class="t-ic">' + UI.svg(ic) + '</span>';
+    const message = document.createElement('span');
+    message.textContent = String(msg ?? '');
+    t.appendChild(message);
     root.appendChild(t);
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, ms);
     return t;
@@ -6461,7 +6464,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const f = TW.farmerById(farmerId);
     const pend = TW.pendingList('all').find((p) => p.farmerId === farmerId);
     if (!f || !pend) { U.toast('इस किसान का कोई बकाया नहीं', 'info'); return; }
-    const season = TW.seasonById(pend.entries[0].seasonId);
+    const season = pend.entries.length ? TW.seasonById(pend.entries[0].seasonId) : null;
     const text = TW.voice.reminderText(f, pend.pending, pend.count, season ? season.label : '');
     const m = U.modal({
       title: 'पैसे की याद दिलाना',
@@ -6474,9 +6477,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     m.root.querySelector('#remSpeak').addEventListener('click', () => {
       if (!U.speak(text)) U.toast('आवाज़ नहीं चल पाई', 'err');
     });
-    m.root.querySelector('#remCopy').addEventListener('click', () => {
-      navigator.clipboard && navigator.clipboard.writeText(text);
-      U.toast('कॉपी हो गया', 'ok');
+    m.root.querySelector('#remCopy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        U.toast('कॉपी हो गया', 'ok');
+      } catch (_) {
+        U.toast('कॉपी नहीं हो पाया', 'err');
+      }
     });
     m.root.querySelector('#remWa').addEventListener('click', () => U.openWhatsApp(f.phone, text));
   };
