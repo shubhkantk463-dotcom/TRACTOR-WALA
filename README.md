@@ -8,6 +8,10 @@
 
 ---
 
+![धान के खेत में किसान और ट्रैक्टर](assets/harvest-field.webp)
+
+[योगदान और रिलीज़ गाइड](CONTRIBUTING.md)
+
 ## वेबसाइट खोलें
 
 [GitHub Pages — मुख्य ऐप](https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/) · [एंट्री पेज](https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/entry.html) · [Vercel](https://tractor-wala-tau.vercel.app/)
