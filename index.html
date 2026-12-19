@@ -998,8 +998,13 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .cloud-badge.busy{background:#fbefd0;color:#6d4c1c}
 .cloud-summary .btn{margin-inline-start:auto}
 
+.connection-card .card-h{flex-wrap:wrap;align-items:flex-start}
+.connection-card .card-sub,.connection-card .kv b{overflow-wrap:anywhere;min-width:0}
+.connection-card .field,.connection-card .input{min-width:0;max-width:100%}
+.connection-card .btn{white-space:normal;text-align:center}
+
 </style>
-<meta name="build" content="2026-12-19 03:09">
+<meta name="build" content="2026-12-19 03:18">
 </head>
 <body>
 
@@ -5242,7 +5247,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           const r = await fbPushTable(t, payload, purgeDeleted);
           res.firebase.ok += r.ok; res.firebase.bad += r.bad.length;
           res.firebase.purged += r.purged || 0;
-          if (r.bad.length) res.firebase.err = r.bad.join(', ');
+          if (r.bad.length) throw new Error(r.bad.join(', '));
           await fbWriteMirror(c.firebase, t, def, rows, purgeDeleted);
           sigFb[t] = tableSig(t);            /* encrypted + mirror दोनों लिखे गए */
           S.state.firebase = { on: true, state: 'ok', msg: '✓ ' + r.ok + ' पंक्ति' };
@@ -7354,16 +7359,15 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const riskTag = h && h.state === 'ok'
       ? '<span class="tag ' + risk.cls + '">' + risk.label + '</span>'
       : '<span class="tag gray">जाँच बाकी</span>';
-    return '<div class="card" id="healthCard"><div class="card-h">' +
+    return '<div class="card connection-card" id="healthCard"><div class="card-h">' +
       '<div class="card-t">' + U.svg('cloud') + 'सर्वर की सेहत</div>' +
       '<button class="btn btn-sm" id="healthCheck">' + U.svg('refresh') + 'अभी जाँचें</button></div>' +
-      '<div class="card-sub">7-दिन पॉज़ से सुरक्षा — रोज़ रात 2:17 बजे डेटाबेस ख़ुद जागता है</div>' +
+      '<div class="card-sub">डेटाबेस की पहुँच और आख़िरी गतिविधि</div>' +
       '<div class="kv"><span>Supabase (असली हिसाब)</span><b id="hSupa">' + live + '</b></div>' +
       '<div class="kv"><span>आख़िरी गतिविधि</span><b id="hLast">—</b></div>' +
       '<div class="kv"><span>7-दिन पॉज़ का ख़तरा</span><b id="hRisk">' + riskTag + '</b></div>' +
       '<div class="note-box" style="margin-top:10px;font-size:12px">' +
-      'डेटाबेस में रोज़ एक हार्टबीट लिखा जाता है (रात 2:17 बजे), इसलिए प्रोजेक्ट कभी ' +
-      '<b>7 दिन खाली</b> नहीं रहता और अपने आप पॉज़ नहीं होता। ऊपर "आख़िरी गतिविधि" से पता चलता है कि सब ठीक है।' +
+      'स्वास्थ्य जाँच से पता चलता है कि सर्वर जवाब दे रहा है। इससे प्रोजेक्ट के कभी पॉज़ न होने की गारंटी नहीं मिलती।' +
       '<br><a href="supabase/keepalive.sql" download style="color:#8a5a2b;font-weight:700">' +
       'और मज़बूती का इंतज़ाम (keepalive.sql) डाउनलोड करें</a>' +
       ' — हर 6 घंटे का हार्टबीट (चाहें तो Supabase → SQL Editor में एक बार चला दें)।' +
@@ -7430,7 +7434,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     const st = S.state.firebase || {};
     const user = S.fbAuthUser ? S.fbAuthUser() : '';
     const prov = S.fbAuthProvider ? S.fbAuthProvider() : '';
-    let h = '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('lock') + 'Firebase — दूसरी एन्क्रिप्टेड कॉपी</div>' +
+    let h = '<div class="card connection-card"><div class="card-h"><div class="card-t">' + U.svg('lock') + 'Firebase — दूसरी एन्क्रिप्टेड कॉपी</div>' +
       '<div class="card-sub">Google से जोड़ें — दूसरे फ़ोन पर भी वही हिसाब</div></div>';
     h += '<div class="kv"><span>हाल</span><b>' + (user ? (prov === 'google' ? '✓ Google — ' : '✓ ') + TW.esc(user) : (st.state === 'ok' ? '✓ जुड़ा हुआ (अपने आप)' : 'बंद')) + '</b></div>';
     h += '<div class="row mt" style="gap:9px;flex-wrap:wrap;align-items:center">' +
@@ -7439,11 +7443,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       '</div>';
     h += '<div class="divider"></div>';
     h += '<div class="grid g-2">' +
-      '<div class="field"><label>Project ID</label><input class="input" id="fbProject" value="' + TW.esc(c.projectId || '') + '"></div>' +
-      '<div class="field"><label>API Key</label><input class="input" id="fbKey" value="' + TW.esc(c.apiKey || '') + '"></div>' +
+      '<div class="field"><label for="fbProject">Project ID</label><input class="input" id="fbProject" value="' + TW.esc(c.projectId || '') + '"></div>' +
+      '<div class="field"><label for="fbKey">API Key</label><input class="input" id="fbKey" value="' + TW.esc(c.apiKey || '') + '"></div>' +
       '</div>';
-    h += '<div class="field mt"><label>Database URL</label><input class="input" id="fbUrl" value="' + TW.esc(c.dbUrl || '') + '"></div>';
-    h += '<div class="field mt"><label>अपना ईमेल (ऐप का अकाउंट)</label><input class="input" id="fbMail" type="email" value="' + TW.esc(c.email || '') + '"></div>';
+    h += '<div class="field mt"><label for="fbUrl">Database URL</label><input class="input" id="fbUrl" value="' + TW.esc(c.dbUrl || '') + '"></div>';
+    h += '<div class="field mt"><label for="fbMail">अपना ईमेल (ऐप का अकाउंट)</label><input class="input" id="fbMail" type="email" value="' + TW.esc(c.email || '') + '"></div>';
     h += '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
       '<button class="btn" id="fbConnect">सेटिंग लगाएँ</button>' +
       '<button class="btn" id="fbTest">टेस्ट करें</button>' +
@@ -7452,8 +7456,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       '</div>';
     h += '<div class="divider"></div>';
     h += '<div class="grid g-2">' +
-      '<div class="field"><label>ईमेल से साइन-इन</label><input class="input" id="fbEmail" type="email" placeholder="aap@example.com"></div>' +
-      '<div class="field"><label>पासवर्ड</label><input class="input" id="fbPass" type="password" placeholder="••••••••"></div>' +
+      '<div class="field"><label for="fbEmail">ईमेल से साइन-इन</label><input class="input" id="fbEmail" type="email" placeholder="aap@example.com"></div>' +
+      '<div class="field"><label for="fbPass">पासवर्ड</label><input class="input" id="fbPass" type="password" placeholder="••••••••"></div>' +
       '</div>';
     h += '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
       '<button class="btn" id="fbSignIn">साइन-इन</button>' +
@@ -7515,12 +7519,17 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 
       const syncNow = $('setSyncNow');
       if (syncNow) syncNow.addEventListener('click', async () => {
+        syncNow.disabled = true;
         U.toast('सिंक हो रहा है…', 'info');
         try {
-          await S.push();
+          const p = await S.push();
+          const pushError = [p.firebase, p.supabase].find(b => b && (b.err || b.bad));
+          if (pushError || p.ok === false) throw new Error((pushError && pushError.err) || 'डेटा भेजना पूरा नहीं हुआ');
           const r = await S.pull();
+          if (!r.ok) throw new Error('सर्वर से पूरा डेटा नहीं मिल पाया — सिंक लॉग देखें');
           U.toast('सिंक पूरा ✅' + (r && r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'ok');
         } catch (e) { U.toast('सिंक में दिक्कत: ' + e.message, 'err'); }
+        finally { syncNow.disabled = false; }
         TW.app.refresh();
       });
       const auto = $('syncAuto');
@@ -7570,19 +7579,29 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       });
       const fbTest = $('fbTest');
       if (fbTest) fbTest.addEventListener('click', async () => {
-        try { await S.test(); U.toast('परीक्षा पूरा — नीचे लॉग देखें', 'ok'); }
+        try { const r = await S.test(); U.toast(r.firebase === 'ok' ? 'Firebase टेस्ट पास' : 'Firebase: ' + r.firebase, r.firebase === 'ok' ? 'ok' : 'err'); }
         catch (e) { U.toast('टेस्ट फेल: ' + e.message, 'err'); }
         TW.app.refresh();
       });
       const fbPush = $('fbPush');
       if (fbPush) fbPush.addEventListener('click', async () => {
-        try { const r = await S.push(); U.toast('Firebase में ' + (r.firebase.ok || 0) + ' पंक्ति लिखी गईं', 'ok'); }
+        try {
+          if (!S.status().firebase.on) throw new Error('Firebase बंद है');
+          const r = await S.push();
+          if (!r.firebase || r.firebase.err || r.firebase.bad) throw new Error((r.firebase && r.firebase.err) || 'Firebase पर भेजना पूरा नहीं हुआ');
+          U.toast('Firebase में ' + (r.firebase.ok || 0) + ' पंक्ति लिखी गईं', 'ok');
+        }
         catch (e) { U.toast('भेजने में दिक्कत: ' + e.message, 'err'); }
         TW.app.refresh();
       });
       const fbPull = $('fbPull');
       if (fbPull) fbPull.addEventListener('click', async () => {
-        try { const r = await S.pull(); U.toast('Firebase से ' + (r.changed || 0) + ' पंक्ति आई', 'ok'); }
+        try {
+          if (!S.status().firebase.on) throw new Error('Firebase बंद है');
+          const r = await S.pull(undefined, 'fb');
+          if (!r.ok) throw new Error('Firebase से पूरा डेटा नहीं मिल पाया — सिंक लॉग देखें');
+          U.toast('Firebase पुल पूरा', 'ok');
+        }
         catch (e) { U.toast('लाने में दिक्कत: ' + e.message, 'err'); }
         TW.app.refresh();
       });

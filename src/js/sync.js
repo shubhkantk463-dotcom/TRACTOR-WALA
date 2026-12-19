@@ -1567,7 +1567,7 @@
           const r = await fbPushTable(t, payload, purgeDeleted);
           res.firebase.ok += r.ok; res.firebase.bad += r.bad.length;
           res.firebase.purged += r.purged || 0;
-          if (r.bad.length) res.firebase.err = r.bad.join(', ');
+          if (r.bad.length) throw new Error(r.bad.join(', '));
           /* शीट-स्क्रिप्ट के लिए सादा मिरर. Error छिपाना नहीं — retry रहे. */
           await fbWriteMirror(c.firebase, t, def, rows, purgeDeleted);
           sigFb[t] = tableSig(t);            /* encrypted + mirror दोनों लिखे गए */

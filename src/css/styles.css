@@ -1006,3 +1006,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .cloud-badge.err{background:#f9e2d9;color:#882b20}
 .cloud-badge.busy{background:#fbefd0;color:#6d4c1c}
 .cloud-summary .btn{margin-inline-start:auto}
+
+.connection-card .card-h{flex-wrap:wrap;align-items:flex-start}
+.connection-card .card-sub,.connection-card .kv b{overflow-wrap:anywhere;min-width:0}
+.connection-card .field,.connection-card .input{min-width:0;max-width:100%}
+.connection-card .btn{white-space:normal;text-align:center}
