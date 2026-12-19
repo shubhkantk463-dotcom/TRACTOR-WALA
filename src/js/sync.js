@@ -41,7 +41,7 @@
     auto: true,          // हर बदलाव अपने आप दोनों में
     pollSec: 10,         // हर 10 सेकंड में सर्वर से नया हिसाब लाओ (live)
     includeDemo: false,  // नमूना डेटा सर्वर पर नहीं भेजा जाए (जब तक आप टॉगल न खोलें)
-    lastPush: 0, lastPull: 0
+    lastPush: 0, lastPull: 0, lastSupabaseWrite: 0
   };
 
   /* config.js से क्लाइंट सेटिंग — सारी key/URL एक ही जगह (root/config.js) */
@@ -67,7 +67,7 @@
     if (c && typeof c === 'object') {
       base.firebase = Object.assign(base.firebase, c.firebase || {});
       base.supabase = Object.assign(base.supabase, c.supabase || {});
-      ['auto', 'pollSec', 'lastPush', 'lastPull', 'includeDemo'].forEach((k) => { if (c[k] !== undefined) base[k] = c[k]; });
+      ['auto', 'pollSec', 'lastPush', 'lastPull', 'lastSupabaseWrite', 'includeDemo'].forEach((k) => { if (c[k] !== undefined) base[k] = c[k]; });
     }
     return base;
   }
@@ -79,6 +79,7 @@
       if (patch.auto !== undefined) c.auto = !!patch.auto;
       if (patch.includeDemo !== undefined) c.includeDemo = !!patch.includeDemo;
       if (patch.lastPush !== undefined) c.lastPush = Number(patch.lastPush) || 0;
+      if (patch.lastSupabaseWrite !== undefined) c.lastSupabaseWrite = Number(patch.lastSupabaseWrite) || 0;
       if (patch.lastPull !== undefined) c.lastPull = Number(patch.lastPull) || 0;
       if (patch.pollSec !== undefined) c.pollSec = Math.max(5, Number(patch.pollSec) || 10);
     }
@@ -876,15 +877,22 @@
       id: String(table) + '_' + String(row.id || ('r' + i)),
       tbl: String(table), v: v, data: row, updated_at: new Date(v).toISOString()
     }));
-    const url = c.url + '/rest/v1/' + c.table + '?on_conflict=id';
+    const url = c.url + '/rest/v1/' + c.table + '?on_conflict=id&select=id,v';
     const r = await sbFetch(c, url, {
-      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
       body: JSON.stringify(body)
     });
     if (!r.ok) {
       let j = null;
       try { j = await r.json(); } catch (e) {}
       throw new Error(sbErrMsg(r.status, j));
+    }
+    // A successful HTTP code alone does not prove that these rows were accepted.
+    let written;
+    try { written = await r.json(); } catch (_) {}
+    const confirmed = new Map(Array.isArray(written) ? written.filter(Boolean).map(x => [x.id, Number(x.v)]) : []);
+    if (!body.every(x => confirmed.get(x.id) === v)) {
+      throw new Error('Supabase ने भेजी गई सभी रिकॉर्ड IDs की पुष्टि नहीं की');
     }
     return { ok: body.length };
   }
@@ -1615,7 +1623,6 @@
     }
     /* structure की सूची (manifest) — नया होस्ट/फ़ोन खुद समझ सके */
     if (doFb && fbChanged) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
-    saveCfg({ lastPush: Date.now() });
     const any = fbChanged + (res.supabase ? res.supabase.ok : 0);
     if (any) {
       log('भेजा गया — Firebase: ' + res.firebase.ok
@@ -1625,6 +1632,8 @@
     /* असफल sync अगली auto-tick पर फिर कोशिश होगा; push के दौरान आया नया
        बदलाव (dirtyVersion बदला) गलती से clear नहीं होगा। */
     const failed = (doFb && !!res.firebase.err) || (doSb && !!(res.supabase && res.supabase.err));
+    if (res.supabase.ok > 0 && !res.supabase.err) saveCfg({ lastSupabaseWrite: Date.now() });
+    if (any && !failed) saveCfg({ lastPush: Date.now() });
     if (failed) S.dirty = true;
     else if (!only && (S.dirtyVersion || 0) === dirtyVersion) S.dirty = false;
     return res;
@@ -2004,7 +2013,7 @@
       scriptV: S.scriptV || '',
       firebase: { on: !!c.firebase.on, cfg: c.firebase, state: S.state.firebase },
       supabase: { on: !!(c.supabase && c.supabase.on && c.supabase.url), cfg: c.supabase || {}, state: S.state.supabase },
-      auto: c.auto, lastPush: c.lastPush, lastPull: c.lastPull
+      auto: c.auto, lastPush: c.lastPush, lastPull: c.lastPull, lastSupabaseWrite: c.lastSupabaseWrite
     };
   };
   S.remote = S.remote || {};

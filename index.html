@@ -1009,7 +1009,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 @media(max-width:560px){.farm-hero{min-height:235px}.farm-landscape{opacity:.75;object-position:68% center}}
 
 </style>
-<meta name="build" content="2026-12-19 03:56">
+<meta name="build" content="2026-12-19 04:24">
 </head>
 <body>
 
@@ -3868,7 +3868,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     auto: true,          // हर बदलाव अपने आप दोनों में
     pollSec: 10,         // हर 10 सेकंड में सर्वर से नया हिसाब लाओ (live)
     includeDemo: false,  // नमूना डेटा सर्वर पर नहीं भेजा जाए (जब तक आप टॉगल न खोलें)
-    lastPush: 0, lastPull: 0
+    lastPush: 0, lastPull: 0, lastSupabaseWrite: 0
   };
 
   function externalCfg() {
@@ -3892,7 +3892,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
     if (c && typeof c === 'object') {
       base.firebase = Object.assign(base.firebase, c.firebase || {});
       base.supabase = Object.assign(base.supabase, c.supabase || {});
-      ['auto', 'pollSec', 'lastPush', 'lastPull', 'includeDemo'].forEach((k) => { if (c[k] !== undefined) base[k] = c[k]; });
+      ['auto', 'pollSec', 'lastPush', 'lastPull', 'lastSupabaseWrite', 'includeDemo'].forEach((k) => { if (c[k] !== undefined) base[k] = c[k]; });
     }
     return base;
   }
@@ -3904,6 +3904,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       if (patch.auto !== undefined) c.auto = !!patch.auto;
       if (patch.includeDemo !== undefined) c.includeDemo = !!patch.includeDemo;
       if (patch.lastPush !== undefined) c.lastPush = Number(patch.lastPush) || 0;
+      if (patch.lastSupabaseWrite !== undefined) c.lastSupabaseWrite = Number(patch.lastSupabaseWrite) || 0;
       if (patch.lastPull !== undefined) c.lastPull = Number(patch.lastPull) || 0;
       if (patch.pollSec !== undefined) c.pollSec = Math.max(5, Number(patch.pollSec) || 10);
     }
@@ -4638,15 +4639,21 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       id: String(table) + '_' + String(row.id || ('r' + i)),
       tbl: String(table), v: v, data: row, updated_at: new Date(v).toISOString()
     }));
-    const url = c.url + '/rest/v1/' + c.table + '?on_conflict=id';
+    const url = c.url + '/rest/v1/' + c.table + '?on_conflict=id&select=id,v';
     const r = await sbFetch(c, url, {
-      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
       body: JSON.stringify(body)
     });
     if (!r.ok) {
       let j = null;
       try { j = await r.json(); } catch (e) {}
       throw new Error(sbErrMsg(r.status, j));
+    }
+    let written;
+    try { written = await r.json(); } catch (_) {}
+    const confirmed = new Map(Array.isArray(written) ? written.filter(Boolean).map(x => [x.id, Number(x.v)]) : []);
+    if (!body.every(x => confirmed.get(x.id) === v)) {
+      throw new Error('Supabase ने भेजी गई सभी रिकॉर्ड IDs की पुष्टि नहीं की');
     }
     return { ok: body.length };
   }
@@ -5295,7 +5302,6 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       } catch (e) {}
     }
     if (doFb && fbChanged) { try { await fbWriteManifest(c.firebase); } catch (e) {} }
-    saveCfg({ lastPush: Date.now() });
     const any = fbChanged + (res.supabase ? res.supabase.ok : 0);
     if (any) {
       log('भेजा गया — Firebase: ' + res.firebase.ok
@@ -5303,6 +5309,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         + (res.supabase ? ' · Supabase: ' + res.supabase.ok : '') + ' पंक्ति', 'ok');
     }
     const failed = (doFb && !!res.firebase.err) || (doSb && !!(res.supabase && res.supabase.err));
+    if (res.supabase.ok > 0 && !res.supabase.err) saveCfg({ lastSupabaseWrite: Date.now() });
+    if (any && !failed) saveCfg({ lastPush: Date.now() });
     if (failed) S.dirty = true;
     else if (!only && (S.dirtyVersion || 0) === dirtyVersion) S.dirty = false;
     return res;
@@ -5647,7 +5655,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
       scriptV: S.scriptV || '',
       firebase: { on: !!c.firebase.on, cfg: c.firebase, state: S.state.firebase },
       supabase: { on: !!(c.supabase && c.supabase.on && c.supabase.url), cfg: c.supabase || {}, state: S.state.supabase },
-      auto: c.auto, lastPush: c.lastPush, lastPull: c.lastPull
+      auto: c.auto, lastPush: c.lastPush, lastPull: c.lastPull, lastSupabaseWrite: c.lastSupabaseWrite
     };
   };
   S.remote = S.remote || {};
@@ -7528,7 +7536,9 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           if (pushError || p.ok === false) throw new Error((pushError && pushError.err) || 'डेटा भेजना पूरा नहीं हुआ');
           const r = await S.pull();
           if (!r.ok) throw new Error('सर्वर से पूरा डेटा नहीं मिल पाया — सिंक लॉग देखें');
-          U.toast('सिंक पूरा ✅' + (r && r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'ok');
+          if (!p.supabase || !p.supabase.ok) {
+            U.toast('जाँच पूरी — इस बार Supabase में नई पंक्ति नहीं लिखी गई' + (r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'info');
+          } else U.toast('Supabase ने ' + p.supabase.ok + ' पंक्तियों की पुष्टि की ✅' + (r && r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'ok');
         } catch (e) { U.toast('सिंक में दिक्कत: ' + e.message, 'err'); }
         finally { syncNow.disabled = false; }
         TW.app.refresh();
@@ -7753,7 +7763,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
           '<div class="note-box" style="font-size:12px">Supabase की टेबल बनानी है? ' +
           '<a href="supabase/schema.sql" download style="color:#8a5a2b;font-weight:700">schema.sql</a> ' +
           'डाउनलोड करें → Supabase → SQL Editor → Run (एक बार) ✅</div>' : '') +
-        '<div class="kv"><span>आख़िरी सिंक भेजने का समय</span><b>' + timeAgo(st.lastPush) + '</b></div>' +
+        '<div class="kv"><span>Supabase की आख़िरी लिखने की पुष्टि</span><b>' + timeAgo(st.lastSupabaseWrite) + '</b></div>' +
         '<div class="kv"><span>Supabase स्वास्थ्य</span><b id="bkHealth">—</b></div>' +
         '<div class="note-box" style="margin-top:12px;font-size:11.5px">मुख्य ऐप का Supabase सिंक: Table Editor → <b>tw_rows</b> → <b>tbl</b> पर farmers, entries या payments फ़िल्टर करें। विवरण <b>data</b> में है। deletions सिंक मार्कर हैं; पुराने रिकॉर्ड की कच्ची पंक्ति दिख सकती है।</div>' +
         '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
