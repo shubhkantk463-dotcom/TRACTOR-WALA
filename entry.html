@@ -88,6 +88,12 @@ textarea{min-height:62px;resize:vertical}
 /* बड़े टैप टारगेट (मोबाइल पर हाथ से आसान) */
 input,select{font-size:16px}
 .btn{min-height:48px}
+/* Matching field-ledger header for the separate entry page. */
+.top{isolation:isolate;position:relative;overflow:hidden;flex-wrap:wrap;padding:14px;margin-bottom:12px;border-radius:18px;border:1px solid #c1cea9;background:#f4f6e7}
+.top::before{content:"";position:absolute;inset:0;z-index:-1;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20210%20100%22%20fill%3D%22none%22%3E%3Ccircle%20cx%3D%22160%22%20cy%3D%2226%22%20r%3D%2217%22%20fill%3D%22%23ebba59%22%2F%3E%3Cpath%20d%3D%22M0%2082Q60%2028%20124%2064T210%2053V100H0Z%22%20fill%3D%22%239ab36c%22%2F%3E%3Cpath%20d%3D%22M0%2094Q117%2050%20210%2076V100H0Z%22%20fill%3D%22%23d9bb6f%22%2F%3E%3Cpath%20d%3D%22M52%20100Q125%2072%20210%2081M101%20100Q150%2081%20210%2089M153%20100Q178%2090%20210%2096%22%20stroke%3D%22%23806434%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E") right bottom / auto 100% no-repeat;opacity:.28;pointer-events:none}
+.top > div:nth-child(2){min-width:135px}
+.t1{margin:0;color:#28442d;line-height:1.35}
+.entry-kicker{display:block;color:#476036;font-size:11px;font-weight:800;margin-bottom:2px}
 </style>
 </head>
 <body>
@@ -96,7 +102,8 @@ input,select{font-size:16px}
   <div class="top">
     <div class="logo">🚜</div>
     <div style="flex:1">
-      <div class="t1">TRACTOR WALA — एंट्री डालें</div>
+      <span class="entry-kicker">खेत से खाते तक</span>
+      <h1 class="t1">TRACTOR WALA — एंट्री डालें</h1>
       <div class="t2">सीधे सर्वर पर जाता है · ऐप अपने आप ताज़ा हो जाएगा</div>
     </div>
     <span class="hdr-badge off" id="netBadge">जुड़ रहा…</span>
