@@ -173,8 +173,8 @@
     html += '</div>';
 
     /* सर्वर (Supabase Postgres) से गिना हिसाब — view: v_farmer_balance */
-    html += '<div class="card" id="sbLedgerCard"><div class="card-h"><div class="card-t">' + U.svg('cloud') + 'सर्वर से आया हिसाब (लाइव)</div>' +
-      '<div class="card-sub" id="sbLedgerSub">Postgres से गिना हुआ</div></div>' +
+    html += '<div class="card" id="sbLedgerCard"><div class="card-h"><div class="card-t">' + U.svg('cloud') + 'Supabase का relational हिसाब</div>' +
+      '<div class="card-sub" id="sbLedgerSub">यह रिपोर्ट relational tables की है; मुख्य ऐप का सिंक tw_rows में देखें।</div></div>' +
       '<div id="sbLedgerBody"><div class="note-box">लोड हो रहा है…</div></div></div>';
     html += '</div>';
     return html;
@@ -521,18 +521,19 @@
         '</div></div>';
 
       /* --- बैकएंड स्थिति (सिर्फ़ जानकारी — कोई सेटिंग नहीं) --- */
+      const sbState = st.supabase && st.supabase.state || {};
       html += '<div class="card"><div class="card-h"><div class="card-t">' + U.svg('cloud') + 'डेटा कहाँ सेव है</div></div>' +
         '<div class="kv"><span>Firebase</span><b class="' + (st.firebase.on && st.firebase.state.state === 'ok' ? 'pos' : '') + '">' +
-        (st.firebase.on ? (st.firebase.state.state === 'ok' ? 'सेव हो रहा है ✅ (एन्क्रिप्टेड)' : (st.firebase.state.msg || 'बंद')) : 'बंद') + '</b></div>' +
-        '<div class="kv"><span>Supabase</span><b class="' + (st.supabase && st.supabase.on && st.supabase.state === 'ok' ? 'pos' : '') + '">' +
-        (st.supabase && st.supabase.on ? (st.supabase.state === 'ok' ? 'सेव हो रहा है ✅' : (st.supabase.msg || 'जुड़ रहा है…')) : 'बंद') + '</b></div>' +
+        (st.firebase.on ? (st.firebase.state.state === 'ok' ? 'कनेक्शन ठीक' : TW.esc(st.firebase.state.msg || 'प्रतीक्षा')) : 'बंद') + '</b></div>' +
+        '<div class="kv"><span>Supabase</span><b class="' + (st.supabase && st.supabase.on && sbState.state === 'ok' ? 'pos' : '') + '">' +
+        (st.supabase && st.supabase.on ? (sbState.state === 'ok' ? 'कनेक्शन ठीक' : TW.esc(sbState.msg || 'प्रतीक्षा')) : 'बंद') + '</b></div>' +
         (st.supabase && st.supabase.state && st.supabase.state.state === 'err' && /टेबल नहीं है/.test(st.supabase.state.msg || '') ?
           '<div class="note-box" style="font-size:12px">Supabase की टेबल बनानी है? ' +
           '<a href="supabase/schema.sql" download style="color:#8a5a2b;font-weight:700">schema.sql</a> ' +
           'डाउनलोड करें → Supabase → SQL Editor → Run (एक बार) ✅</div>' : '') +
-        '<div class="kv"><span>आख़िरी सेव</span><b>' + timeAgo(st.lastPush) + '</b></div>' +
-        '<div class="kv"><span>7-दिन पॉज़ सुरक्षा</span><b id="bkHealth">—</b></div>' +
-        '<div class="note-box" style="margin-top:12px;font-size:11.5px">ऐप में कोई कनेक्ट-बटन नहीं है — जुड़ाव अपने आप होता है।</div>' +
+        '<div class="kv"><span>आख़िरी सिंक भेजने का समय</span><b>' + timeAgo(st.lastPush) + '</b></div>' +
+        '<div class="kv"><span>Supabase स्वास्थ्य</span><b id="bkHealth">—</b></div>' +
+        '<div class="note-box" style="margin-top:12px;font-size:11.5px">मुख्य ऐप का Supabase सिंक: Table Editor → <b>tw_rows</b> → <b>tbl</b> पर farmers, entries या payments फ़िल्टर करें। विवरण <b>data</b> में है। deletions सिंक मार्कर हैं; पुराने रिकॉर्ड की कच्ची पंक्ति दिख सकती है।</div>' +
         '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +
         '<button class="btn btn-sm" id="copySync">' + U.svg('download') + 'सिंक कोड कॉपी करें</button>' +
         '</div>' +
