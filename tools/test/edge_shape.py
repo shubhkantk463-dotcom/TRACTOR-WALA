@@ -10,9 +10,9 @@ TRACTOR WALA — एंट्री-पन्ने ↔ ऐप का फ़ॉ�
 
 बिना ब्राउज़र/नेटवर्क — सब स्थानीय।
 """
-import re, sys
+import re, sys, os
 
-SRC = "/workspace"
+SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OK, BAD = [], []
 
 
@@ -39,7 +39,7 @@ def keys_of(obj_src):
     return set(re.findall(r"([a-zA-Z_][\w]*)\s*:", obj_src))
 
 
-sync = read("js/sync.js")
+sync = read("src/js/sync.js")
 edge = read("supabase/functions/tw-api/index.ts")
 
 

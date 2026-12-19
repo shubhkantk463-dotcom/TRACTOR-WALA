@@ -907,7 +907,7 @@
     const f = TW.farmerById(farmerId);
     const pend = TW.pendingList('all').find((p) => p.farmerId === farmerId);
     if (!f || !pend) { U.toast('इस किसान का कोई बकाया नहीं', 'info'); return; }
-    const season = TW.seasonById(pend.entries[0].seasonId);
+    const season = pend.entries.length ? TW.seasonById(pend.entries[0].seasonId) : null;
     const text = TW.voice.reminderText(f, pend.pending, pend.count, season ? season.label : '');
     const m = U.modal({
       title: 'पैसे की याद दिलाना',
@@ -920,9 +920,13 @@
     m.root.querySelector('#remSpeak').addEventListener('click', () => {
       if (!U.speak(text)) U.toast('आवाज़ नहीं चल पाई', 'err');
     });
-    m.root.querySelector('#remCopy').addEventListener('click', () => {
-      navigator.clipboard && navigator.clipboard.writeText(text);
-      U.toast('कॉपी हो गया', 'ok');
+    m.root.querySelector('#remCopy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        U.toast('कॉपी हो गया', 'ok');
+      } catch (_) {
+        U.toast('कॉपी नहीं हो पाया', 'err');
+      }
     });
     m.root.querySelector('#remWa').addEventListener('click', () => U.openWhatsApp(f.phone, text));
   };

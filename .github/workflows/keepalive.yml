@@ -1,0 +1,42 @@
+# Active: .github/workflows/keepalive.yml
+# Reference: supabase/keepalive-github-actions.yml (keep identical).
+# Read-only Supabase health check. Uses only the public publishable/anon key;
+# never add SUPABASE_SERVICE_ROLE_KEY to this workflow or repository secrets.
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Four lightweight user API requests/day, matching Supabase's guidance
+    # that a few requests/day typically avoid low-activity pausing on Free.
+    # GitHub may delay runs; this is not a guarantee. Monitor Actions, warning
+    # emails, and the dashboard. Paid plans are the only guaranteed exception.
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive-production
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out health-check script
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Read-only database health check
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: python3 supabase/keepalive.py --json

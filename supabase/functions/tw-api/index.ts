@@ -1,5 +1,5 @@
 /* =============================================================
-   TRACTOR WALA — Supabase Edge Function (tw-api)
+   TRACTOR WALA — shared Supabase Edge Entry API
    ------------------------------------------------------------
    यह सर्वर-साइड API है — यहीं CPU लगता है:
      • एंट्री लिखना (बिल/दर अपने आप)
@@ -7,9 +7,11 @@
      • किसान/बकाया/डैशबोर्ड का हिसाब
      • "डालने वाला पन्ना" (पापा) यहीं से लिखता है
 
-   डिप्लॉय:
-     supabase functions deploy tw-api --no-verify-jwt
-   (या Dashboard → Edge Functions → New Function → tw-api)
+   डिप्लॉय (entry fallback order में तीनों पर same source):
+     supabase functions deploy smooth-responder
+     supabase functions deploy smooth-function
+     supabase functions deploy tw-api
+   (Dashboard → Edge Functions; JWT verification ON रखें)
 
    पुकार:
      POST https://<project>.supabase.co/functions/v1/tw-api?action=write-entry
@@ -18,7 +20,8 @@
 
    सुरक्षा:
      • कॉलर का JWT आगे बढ़ता है → Postgres की RLS लागू होती है
-     • लिखने के लिए PIN लगा हो तो सही PIN चाहिए
+     • service-role key से RLS bypass नहीं किया जाता
+     • डेटा पढ़ने/लिखने के लिए valid PIN ज़रूरी; error par fail-closed
      • कोई DELETE नहीं — डेटा कभी मिटता नहीं
    ============================================================= */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
@@ -26,7 +29,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
 function json(data: unknown, status = 200): Response {
@@ -49,16 +52,16 @@ async function sha256hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/* PIN की जाँच — सेटिंग्स में न हो तो डेव-मोड (खुला)
-   अगर PIN सेट है और कॉलर ने PIN नहीं भेजा → मना (खुला नहीं) */
 /* PIN guess karna band — 5 galti ke baad 10 min ke liye block.
-   (CORS '*' hai, isliye koi bhi website 4-ank ke PIN try kar sakta hai) */
+   PIN setting/error par fail-closed: unknown state ko open nahi maana जाता. */
 const PIN_FAILS = new Map<string, { n: number; until: number }>()
 
 function pinBlocked(ip: string): boolean {
   const f = PIN_FAILS.get(ip)
   if (!f) return false
-  if (Date.now() > f.until) { PIN_FAILS.delete(ip); return false }
+  /* until is zero while counting the first four failures; do not mistake
+     that for an expired block and erase the count on every next attempt. */
+  if (f.until > 0 && Date.now() > f.until) { PIN_FAILS.delete(ip); return false }
   return f.n >= 5
 }
 function pinFail(ip: string) {
@@ -75,18 +78,21 @@ async function pinAllowed(client: any, pin: string, ip: string): Promise<boolean
   return true
 }
 
-let PRIVATE_MODE = false
-
 async function pinOk(client: any, pin: string): Promise<boolean> {
+  if (!pin) return false
   const { data, error } = await client
     .from('tw_settings')
     .select('value')
     .eq('key', 'entry_pin')
     .limit(1)
-  if (error || !data || !data.length) return !PRIVATE_MODE      /* सेटिंग नहीं → खुला */
+  /* RLS/network/schema errors must never turn into anonymous access. */
+  if (error) {
+    console.error('PIN settings read failed', error.message)
+    return false
+  }
+  if (!data || !data.length) return false
   const v = data[0].value
-  if (!v || !v.hash) return !PRIVATE_MODE                      /* PIN सेट ही नहीं → खुला */
-  if (!pin) return false                              /* PIN सेट है, भेजा नहीं → मना */
+  if (!v || !v.hash) return false
   const h = await sha256hex(String(v.salt || '') + '|' + pin)
   return h === String(v.hash)
 }
@@ -111,33 +117,36 @@ const tag = (id: string, note: string): string =>
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  /* PIN ko URL query string mein leak hone se rokne ke liye sirf POST. */
+  if (req.method !== 'POST') return json({ ok: false, error: 'POST required' }, 405)
 
-  const env = Deno.env.toObject()
-  const SUPABASE_URL = env.SUPABASE_URL || ''
-  const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || env.SUPABASE_KEY || ''
-  if (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY) PRIVATE_MODE = true
-  const auth = req.headers.get('Authorization') || ''
+  /* Read only the two public configuration values and the explicit import
+     flag. Never snapshot the environment (which contains service-role secrets). */
+  const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || ''
+  const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_KEY') || ''
+  const auth = req.headers.get('Authorization') || ('Bearer ' + SUPABASE_ANON_KEY)
   const u = new URL(req.url)
   const action = u.searchParams.get('action') || 'ping'
   const ip = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'unknown'
 
   let body: any = {}
-  if (req.method === 'POST') {
-    try {
-      const txt = await req.text()
-      body = txt ? JSON.parse(txt) : {}
-    } catch (e) {
-      return json({ ok: false, error: 'body JSON नहीं पढ़ा जा सका' }, 400)
+  try {
+    const txt = await req.text()
+    if (txt.length > 65536) return json({ ok: false, error: 'request body too large' }, 413)
+    body = txt ? JSON.parse(txt) : {}
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ ok: false, error: 'JSON object required' }, 400)
     }
-  } else {
-    for (const [k, v] of u.searchParams) if (!['action'].includes(k)) body[k] = v
+  } catch (e) {
+    return json({ ok: false, error: 'body JSON नहीं पढ़ा जा सका' }, 400)
   }
 
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     return json({ ok: false, error: 'SUPABASE_URL / SUPABASE_ANON_KEY सेट नहीं है' }, 500)
   }
 
-  /* कॉलर का JWT आगे → RLS लागू → सही घर का डेटा ही दिखे */
+  /* Never substitute the service-role key: the caller's JWT and Postgres
+     RLS remain the authorization boundary in both public and private mode. */
   const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     global: { headers: { Authorization: auth } },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -147,9 +156,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     switch (action) {
       /* ---------------- जाँच ---------------- */
       case 'ping': {
-        const { data, error } = await client.from('tw_farmers').select('id').limit(1)
-        if (error) return json({ ok: false, error: error.message }, 401)
-        return json({ ok: true, server: now(), rows: (data || []).length, actions: ACTIONS })
+        /* Health only: do not expose farmer rows or counts to an unauthenticated
+           caller. The read-only RPC is installed by production-hardening.sql. */
+        const { error } = await client.rpc('tw_keepalive_ping')
+        if (error) return json({ ok: false, error: 'database health check failed' }, 503)
+        return json({ ok: true, server: now(), actions: ACTIONS })
       }
 
       /* ---------------- किसान सूची ---------------- */
@@ -186,22 +197,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
           raw: body.raw || {},
         }
         const { data, error } = await client.from('tw_farmers').upsert(row, { onConflict: 'id' }).select().single()
-        const noTable = error && /does not exist|Could not find the table|schema cache/i.test(error.message)
+        if (error) return json({ ok: false, error: error.message }, 400)
         /* ऐप के पढ़ने वाले फ़ॉर्मैट में भी (ताकि ऐप में तुरंत दिखे) */
-        await mirror(client, 'farmers', row.id, {
+        const mirrored = await mirror(client, 'farmers', row.id, {
           id: row.id, name: row.name, mobile: row.mobile || '', village: row.village || '',
           farm_name: row.field_name || '', acres: row.land_acres || 0, status: 'चालू',
           note: tag(row.id, String(body.note || '')),
           createdAt: (data && data.created_at) || body.createdAt || body.created_at || 0,
         })
-        if (error && !noTable) return json({ ok: false, error: error.message }, 400)
+        if (!mirrored) return json({ ok: false, error: 'farmer mirror write failed' }, 500)
         return json({ ok: true, farmer: data || row })
       }
 
       /* ---------------- नई एंट्री (बिल/दर अपने आप) ---------------- */
       case 'write-entry': {
         if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
-          return json({ ok: false, error: 'PIN ग़लत है' }, 400)
+          return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const farmerId = String(body.farmer_id || '').trim()
         if (!farmerId) return json({ ok: false, error: 'किसान चुनना ज़रूरी है' }, 400)
@@ -209,21 +220,36 @@ Deno.serve(async (req: Request): Promise<Response> => {
         /* रेट कार्ड से दर (या हाथ की दर) */
         let rate = num(body.rate_manual)
         if (!rate && body.impl_id && body.unit) {
-          const { data: r } = await client
+          const { data: r, error: rateError } = await client
             .from('tw_rates')
             .select('rate')
             .eq('impl_id', String(body.impl_id))
             .eq('unit', String(body.unit))
             .limit(1)
+          if (rateError) return json({ ok: false, error: rateError.message }, 400)
           if (r && r.length) rate = num(r[0].rate)
         }
         const qty = num(body.qty)
         const amount = body.amount != null && num(body.amount) !== 0 ? num(body.amount) : Math.round(qty * rate * 100) / 100
+        const entryDate = String(body.entry_date || today())
+
+        /* seq calculate karne ke baad hi row insert ho, taaki relational aur
+           mirror dono mein same sequence number rahe. */
+        let seq = num(body.seq)
+        if (!seq) {
+          const { count, error: seqError } = await client
+            .from('tw_entries')
+            .select('id', { count: 'exact', head: true })
+            .eq('entry_date', entryDate)
+          if (seqError) return json({ ok: false, error: seqError.message }, 400)
+          seq = (count || 0) + 1
+        }
+        if (!seq) seq = 1
 
         const row = {
           id: String(body.id || uid('e')),
-          seq: body.seq != null ? num(body.seq) : null,
-          entry_date: String(body.entry_date || today()),
+          seq,
+          entry_date: entryDate,
           entry_time: String(body.entry_time || '').trim() || null,
           farmer_id: farmerId,
           field_name: String(body.field_name || '').trim() || null,
@@ -244,27 +270,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
           raw: body.raw || {},
         }
         const { data, error } = await client.from('tw_entries').upsert(row, { onConflict: 'id' }).select().single()
-        /* schema.sql नहीं चला हो तो नई टेबल नहीं होगी — फिर भी ऐप के पढ़ने वाले
-           हिस्से (tw_rows) में लिख दो, ताकि एंट्री फिर भी दिखे ✅ */
-        const noTable = error && /does not exist|Could not find the table|schema cache/i.test(error.message)
-
-        /* क्रम नं. — उसी दिन की पिछली एंट्रियों के आगे */
-        let seq = num(body.seq)
-        if (!seq && !noTable) {
-          const { count } = await client
-            .from('tw_entries')
-            .select('id', { count: 'exact', head: true })
-            .eq('entry_date', row.entry_date)
-          seq = (count || 0) + 1
-        }
-        if (!seq) seq = 1
+        if (error) return json({ ok: false, error: error.message }, 400)
 
         /* ऐप के पढ़ने वाले फ़ॉर्मैट में भी (नक्शा हिसाब से) */
         const paidNow = num(body.paid_now)
         const cash = (row.mode === 'cash' || row.mode === 'advance' || row.mode === 'installment') ? paidNow : 0
         const online = row.mode === 'upi' ? paidNow : 0
         const farmerName = String(body.farmer_name || '')
-        await mirror(client, 'diary', row.id, {
+        const mirrored = await mirror(client, 'diary', row.id, {
           id: row.id, seq_no: seq, date: row.entry_date, time: row.entry_time || '',
           farmer: farmerName, farmer_id: farmerId,
           farm_name: row.field_name || '', crop: row.crop || '', work: row.impl_name || '',
@@ -273,20 +286,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
           bill: amount, total_paid: paidNow, due: Math.round((amount - paidNow) * 100) / 100,
           note: tag(row.id, String(body.note || '')),
         })
+        if (!mirrored) return json({ ok: false, error: 'entry mirror write failed' }, 500)
 
-        if (error && !noTable) return json({ ok: false, error: error.message }, 400)
-        return json({
-          ok: true,
-          entry: data || row,
-          amount, rate, seq,
-          note: noTable ? 'नई टेबल नहीं है (schema.sql नहीं चला) — एंट्री ऐप के हिस्से में सेव हो गई ✅' : '',
-        })
+        return json({ ok: true, entry: data || row, amount, rate, seq })
       }
 
       /* ---------------- भुगतान (FIFO बँटवारा सर्वर पर) ---------------- */
       case 'write-payment': {
         if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
-          return json({ ok: false, error: 'PIN ग़लत है' }, 400)
+          return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
         const farmerId = String(body.farmer_id || '').trim()
         const amount = num(body.amount)
@@ -309,27 +317,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
         let left = amount
         const alloc: { entry_id: string; amount: number }[] = []
 
-        const { data: opens } = await client
+        const { data: opens, error: opensError } = await client
           .from('tw_openings')
           .select('id,amount,paid')
           .eq('farmer_id', farmerId)
           .limit(200)
+        if (opensError) return json({ ok: false, error: opensError.message }, 400)
         for (const o of (opens || [])) {
           if (left <= 0.01) break
           const due = num(o.amount) - num(o.paid)
           if (due <= 0.01) continue
           const take = Math.min(left, due)
-          await client.from('tw_openings').update({ paid: num(o.paid) + take }).eq('id', o.id)
+          const { error: openingError } = await client
+            .from('tw_openings').update({ paid: num(o.paid) + take }).eq('id', o.id)
+          if (openingError) return json({ ok: false, error: openingError.message }, 400)
           left = Math.round((left - take) * 100) / 100
         }
 
-        const { data: entries } = await client
+        const { data: entries, error: entriesError } = await client
           .from('tw_entries')
           .select('id,amount,paid,entry_date,seq')
           .eq('farmer_id', farmerId)
           .order('entry_date', { ascending: true })
           .order('seq', { ascending: true })
           .limit(500)
+        if (entriesError) return json({ ok: false, error: entriesError.message }, 400)
         for (const e of (entries || [])) {
           if (left <= 0.01) break
           const due = num(e.amount) - num(e.paid)
@@ -341,13 +353,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
               { payment_id: pay.id, entry_id: e.id, amount: take },
               { onConflict: 'payment_id,entry_id' }
             )
-          if (!aerr) alloc.push({ entry_id: e.id, amount: take })
-          await client.from('tw_entries').update({ paid: num(e.paid) + take }).eq('id', e.id)
+          if (aerr) return json({ ok: false, error: aerr.message }, 400)
+          alloc.push({ entry_id: e.id, amount: take })
+          const { error: entryPaidError } = await client
+            .from('tw_entries').update({ paid: num(e.paid) + take }).eq('id', e.id)
+          if (entryPaidError) return json({ ok: false, error: entryPaidError.message }, 400)
           left = Math.round((left - take) * 100) / 100
         }
 
         /* ऐप के पढ़ने वाले फ़ॉर्मैट में भी */
-        await mirror(client, 'payments', pay.id, {
+        const mirrored = await mirror(client, 'payments', pay.id, {
           id: pay.id, date: pay.pay_date,
           farmer: String(body.farmer_name || ''), farmer_id: farmerId,
           crop: String(body.crop || ''), amount,
@@ -355,6 +370,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           season: String(body.season_label || ''),
           note: tag(pay.id, String(body.note || '')),
         })
+        if (!mirrored) return json({ ok: false, error: 'payment mirror write failed' }, 500)
 
         return json({ ok: true, payment: pay, allocated: alloc, remaining: Math.max(0, left) })
       }
@@ -370,12 +386,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
           .eq('farmer_id', String(body.farmer_id || ''))
           .limit(1)
         if (error) return json({ ok: false, error: error.message }, 400)
-        const { data: fifo } = await client
+        const { data: fifo, error: fifoError } = await client
           .from('v_entry_fifo')
           .select('*')
           .eq('farmer_id', String(body.farmer_id || ''))
           .order('entry_date', { ascending: true })
           .order('seq', { ascending: true })
+        if (fifoError) return json({ ok: false, error: fifoError.message }, 400)
         return json({ ok: true, balance: (data || [])[0] || null, entries: fifo || [] })
       }
 
@@ -384,13 +401,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
-        const { data: bal } = await client.from('v_farmer_balance').select('*').limit(500)
-        const { data: tally } = await client
+        const { data: bal, error: balanceError } = await client.from('v_farmer_balance').select('*').limit(500)
+        if (balanceError) return json({ ok: false, error: balanceError.message }, 400)
+        const { data: tally, error: tallyError } = await client
           .from('v_evening_tally')
           .select('*')
           .order('day', { ascending: false })
           .limit(30)
-        const { data: pnl } = await client.from('v_season_pnl').select('*').limit(20)
+        if (tallyError) return json({ ok: false, error: tallyError.message }, 400)
+        const { data: pnl, error: pnlError } = await client.from('v_season_pnl').select('*').limit(20)
+        if (pnlError) return json({ ok: false, error: pnlError.message }, 400)
         const rows = bal || []
         const sum = (k: string) => rows.reduce((a: number, r: any) => a + num(r[k]), 0)
         return json({
@@ -410,6 +430,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (!(await pinAllowed(client, String(body.pin || ''), ip))) {
           return json({ ok: false, error: 'PIN ग़लत है' }, 403)
         }
+        /* Mass import is a deliberate migration operation, not an entry-page
+           action. It stays disabled unless an operator explicitly enables it. */
+        if (Deno.env.get('ALLOW_LEGACY_IMPORT') !== 'true') {
+          return json({ ok: false, error: 'legacy import is disabled' }, 403)
+        }
         const { data: rows, error } = await client.from('tw_rows').select('*').limit(5000)
         if (error) return json({ ok: false, error: error.message }, 400)
         let farmers = 0, entries = 0, payments = 0
@@ -417,15 +442,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
           const d = (r.data || {}) as any
           const tbl = String(r.tbl || '')
           if (tbl === 'farmers' && d.id) {
-            await client.from('tw_farmers').upsert({
+            const { error: farmerError } = await client.from('tw_farmers').upsert({
               id: String(d.id), name: String(d.name || '—'), mobile: d.mobile || null,
               village: d.village || null, field_name: d.fieldName || d.field_name || null,
               land_acres: d.land != null ? num(d.land) : null, label: d.label || null,
               status: 'active', raw: d,
             }, { onConflict: 'id' })
+            if (farmerError) return json({ ok: false, error: farmerError.message }, 400)
             farmers++
           } else if (tbl === 'diary' && d.id) {
-            await client.from('tw_entries').upsert({
+            const { error: entryError } = await client.from('tw_entries').upsert({
               id: String(d.id), seq: d.seq != null ? num(d.seq) : null,
               entry_date: String(d.date || today()), entry_time: d.time || null,
               farmer_id: String(d.farmerId || ''), field_name: d.fieldName || null,
@@ -435,13 +461,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
               amount: num(d.amount), paid: num(d.paid), mode: d.mode || null,
               note: d.note || null, locked: true, raw: d,
             }, { onConflict: 'id' })
+            if (entryError) return json({ ok: false, error: entryError.message }, 400)
             entries++
           } else if (tbl === 'payments' && d.id) {
-            await client.from('tw_payments').upsert({
+            const { error: paymentError } = await client.from('tw_payments').upsert({
               id: String(d.id), farmer_id: String(d.farmerId || ''),
               pay_date: String(d.date || today()), amount: num(d.amount),
               mode: d.mode || null, note: d.note || null, raw: d,
             }, { onConflict: 'id' })
+            if (paymentError) return json({ ok: false, error: paymentError.message }, 400)
             payments++
           }
         }
@@ -452,7 +480,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
         return json({ ok: false, error: 'अज्ञात काम: ' + action, actions: ACTIONS }, 400)
     }
   } catch (e) {
-    return json({ ok: false, error: (e as Error)?.message || String(e) }, 500)
+    console.error('Unhandled Edge request error', e)
+    return json({ ok: false, error: 'server request failed' }, 500)
   }
 })
 

@@ -1,139 +1,104 @@
-# =============================================================================
-#  TRACTOR WALA — Supabase Keep-Alive (सेटअप गाइड)
-# =============================================================================
+# Supabase keep-alive — safe, read-only setup
 
-**मकसद:** Supabase का फ्री प्रोजेक्ट 7 दिन तक पूरी तरह निष्क्रिय रहे तो
-Supabase उसे अपने आप **PAUSE** कर देता है (डेटा मिटता नहीं — बस सर्वर बंद हो
-जाता है और ऐप का डेटा दिखना बंद हो जाता है)। यह पिंग उसे जगाए रखता है।
+## What is verified
 
----
+- The connected project was `ACTIVE_HEALTHY` when checked on 2026-12-18.
+- Its existing `tw-nightly-ledger` pg_cron job (job 6, `17 2 * * *`, user
+  `postgres`) had completed successfully. The hardening migration preserves it.
+- Supabase's [official project-pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing)
+  says Free Plan projects with low database activity over a 7-day period may be
+  paused. It typically expects a few user requests per day. Paid projects are
+  not automatically paused for inactivity; Pro is the guaranteed way to prevent
+  this specific automatic pause.
+- The management connector used for this repository does **not** expose the
+  organization's plan. Therefore the plan and the cause of any previous
+  disappearance must be checked in the Supabase dashboard; pausing is not
+  assumed to be the proven cause.
 
-## 🟢 जो अभी से चल रहा है (आपको कुछ नहीं करना)
+A health check reduces inactivity risk; it is **not** a promise that Supabase
+will never pause, and scheduled GitHub runs can be delayed.
 
-| # | क्या | कहाँ | कितनी बार |
-|---|------|------|-----------|
-| 1 | **pg_cron हार्टबीट** | Supabase के अंदर (सर्वर-साइड) | **रोज़ 02:17 UTC** |
-| 2 | **ऐप-साइड हार्टबीट** | ऐप खुलते ही | हर **6 घंटे** में |
-| 3 | **शेड्यूलर चेक** | यह एजेंट (cron task) | हर **3 दिन** |
+## Two independent layers
 
-तीनों में से कोई एक भी चलता रहे → प्रोजेक्ट कभी PAUSE नहीं होगा।
-(1 और 2 पहले से चल रहे हैं — 3 Dec, 4 Dec को रात 2:17 पर क्रॉन ने लॉग लिखा है,
-पक्का सबूत।)
+1. **Database heartbeat** — `production-hardening.sql` (or `keepalive.sql`)
+   creates `tw-keepalive` at `7 */6 * * *`. Its owner-only/security-definer
+   function appends one small `tw_sync_log` row and never deletes old rows.
+   Browser roles cannot execute the heartbeat function. This also keeps the
+   app's existing health card informed.
+2. **External user API health check** — `.github/workflows/keepalive.yml` runs
+   at `37 */6 * * *` (four times/day) and on manual dispatch. It calls only
+   `POST /rest/v1/rpc/tw_keepalive_ping` with the publishable/anon key. The RPC
+   returns `{ ok, at }`; no farmer, accounting, PIN, member, or log row is read
+   or written. A response is healthy only when HTTP succeeds and JSON contains
+   `ok: true`.
 
-### ऐप में कहाँ देखें
-ऐप → **बैकअप → "डेटा कहाँ सेव है"** → "7-दिन पॉज़ सुरक्षा"
-या ऐप → **सेटिंग्स → लॉग** → "सर्वर की सेहत" कार्ड → "अभी जाँचें" बटन।
+The reference copy `supabase/keepalive-github-actions.yml` must remain identical
+to the active workflow.
 
----
+## One-time GitHub setup
 
-## 📁 फ़ाइलें (इनका क्या काम है)
+1. Install the SQL health functions using the hardening runbook.
+2. Open **GitHub repository → Settings → Secrets and variables → Actions**.
+3. Add these repository secrets:
+   - `SUPABASE_URL` = the project URL, for example `https://PROJECT_REF.supabase.co`
+   - `SUPABASE_ANON_KEY` = the **publishable/anon** key
+4. Never add or use `SUPABASE_SERVICE_ROLE_KEY`, a secret API key, database
+   password, entry PIN, or delete PIN in this workflow.
+5. Open **Actions → Supabase Keep-Alive → Run workflow** once. Subsequent runs
+   are scheduled automatically. Keep `contents: read` as the only token permission.
 
-| फ़ाइल | काम |
-|-------|------|
-| `supabase/keepalive.py` | मुख्य स्क्रिप्ट (Python, कोई extra library नहीं चाहिए) |
-| `supabase/keepalive.sh` | वही काम curl से (पुराने सिस्टम/क्रॉन के लिए) |
-| `supabase/keepalive.env` | आपकी URL + key (लोकल, `.gitignore` में है) |
-| `supabase/keepalive.env.example` | खाली टेम्पलेट (दूसरों को दें) |
-| `supabase/keepalive.log` | हर पिंग की लाइन (ऑटो बनती है) |
-| `supabase/keepalive.sql` | **वैकल्पिक** — SQL Editor में चलाने के लिए (6 घंटे का सर्वर-साइट क्रॉन) |
-| `.github/workflows/keepalive.yml` | GitHub Actions वाला विकल्प (repo हो तो) |
-
----
-
-## 🚀 खुद चलाना हो तो (एक बार)
-
-```bash
-cd /workspace
-python3 supabase/keepalive.py --deep      # सबसे बढ़िया — आख़िरी गतिविधि भी बताता है
-python3 supabase/keepalive.py --json      # मशीन-रीडेबल आउटपुट
-bash supabase/keepalive.sh                 # curl वाला वर्ज़न
-```
-
-### आउटपुट कैसा दिखेगा
-```
-OK | TRACTOR WALA | HTTP 200 | 331 ms
-   सर्वर ज़िंदा है ✅
-   आख़िरी गतिविधि: 2026-12-04T02:17:00+00:00 (1.2 घंटे पहले) — ठीक है
-```
-
-### एरर का मतलब (exit code के साथ)
-
-| एरर | exit | क्या करें |
-|------|------|-----------|
-| `OK` | 0 | कुछ नहीं — सब ठीक |
-| `PAUSED` | 1 | **Supabase Dashboard → Project → Resume** दबाएँ |
-| `KEY_BAD` | 2 | Dashboard → Project Settings → API → anon public key दोबारा देखें |
-| `NETWORK` | 3 | इंटरनेट/नेटवर्क — अगली बार अपने आप ठीक हो जाएगा |
-| `OTHER` | 4 | `supabase/keepalive.log` देखें |
-
----
-
-## ⏰ अपनी मशीन का crontab (वैकल्पिक)
+For a local manual check, use environment variables rather than committing an
+ignored `supabase/keepalive.env` file:
 
 ```bash
-crontab -e
-```
-और यह लाइन डालें (हर 3 दिन, सुबह 6:10):
-
-```
-10 6 1-31/3 * * /usr/bin/python3 /पाथ/टू/supabase/keepalive.py >> /पाथ/टू/supabase/keepalive.log 2>&1
+export SUPABASE_URL='https://PROJECT_REF.supabase.co'
+export SUPABASE_ANON_KEY='PUBLISHABLE_OR_ANON_KEY'
+python3 supabase/keepalive.py --json
+# Equivalent: bash supabase/keepalive.sh --json
 ```
 
-> `1-31/3` का मतलब: महीने की 1, 4, 7, 10 … 31 तारीख़ — यानी कभी भी **3 दिन से
-> ज़्यादा** गैप नहीं होता (महीने के आख़िर में 31 → 1 का गैप 1 दिन ही रहता है,
-> इसलिए कोई दिन छूटता नहीं)।
+Expected result: `OK`, HTTP 200, and exit code 0. Other exit codes are:
+1=paused/unavailable, 2=auth/configuration, 3=network/timeout, and 4=RPC/schema
+or another error. Upstream response bodies are not printed because they can
+contain internal details.
 
----
+## Verify in Supabase
 
-## 🐙 GitHub Actions (अगर repo हो तो)
+```sql
+select public.tw_keepalive_ping();
 
-1. यह फ़ाइल रखें: `.github/workflows/keepalive.yml`
-2. **Settings → Secrets and variables → Actions → New repository secret** में डालें:
-   - `SUPABASE_URL` = `https://kmzgjgnkdzedfnlotlzz.supabase.co`
-   - `SUPABASE_ANON_KEY` = आपका anon key
-3. बस। हर 3 दिन अपने आप चलेगा; प्रोजेक्ट PAUSED हो तो run लाल दिखेगा।
+select jobid, jobname, username, active, schedule
+from cron.job
+where jobname in ('tw-nightly-ledger', 'tw-keepalive')
+order by jobid;
 
----
-
-## 🔐 Key की सुरक्षा — यह ज़रूर पढ़ें
-
-### सही समझ
-Supabase में दो तरह की key होती हैं:
-
-| key | कहाँ दिखती है | सुरक्षा |
-|-----|---------------|--------|
-| **anon / publishable** (`sb_publishable_…`) | ब्राउज़र के JS में — हमारे ऐप में भी | **सार्वजनिक होने के लिए बनी है** — यह ऐप की JS फ़ाइल में पहले से है, कोई चोरी नहीं हुई |
-| **service_role** (`sb_secret_…` या पुराना JWT) | सिर्फ़ सर्वर पर | ⚠️ **कभी नहीं** — यह ब्राउज़र में, GitHub में, chat में, स्क्रीनशॉट में नहीं |
-
-### सुरक्षा के नियम
-1. **service_role key कभी भी सार्वजनिक जगह न डालें।** उससे पूरा डेटा पढ़ा/लिखा/मिटाया जा सकता है।
-2. **repo सार्वजनिक हो तो** key को `.env` / `*.env` में रखें और `.gitignore` में
-   `*.env` डालें (हमने `.gitignore` में यह पहले से डाल दिया है)।
-   GitHub पर तो **Settings → Secrets** का इस्तेमाल करें — वह एन्क्रिप्टेड रहता है।
-3. हमारे `keepalive.py` में key पढ़ने का क्रम है:
-   **भरा हुआ environment variable → `keepalive.env` फ़ाइल → अंदर का default**।
-   सबसे सुरक्षित तरीका: environment variable (सिस्टम के secret store में)।
-4. **शेयर करते समय** zip/tar बनाने से पहले `keepalive.env`, `keepalive.log`
-   और `node_modules` हटा दें। (हमारी `TRACTOR-WALA-Vercel-Netlify.zip` में
-   ये नहीं हैं — वहाँ सिर्फ़ सार्वजनिक फ़ाइलें हैं।)
-5. anon key घुमाई है तो बदलने का तरीका: Dashboard → Project Settings → API →
-   anon key → Reset। ऐप में फिर नई key डालनी होगी (`js/sync.js` में
-   `DEFAULT_CFG.supabase.key` और `deploy/entry.html` में `CFG.key`)।
-
-> 💡 असली लॉक के लिए (RLS + OTP) चाहिए तो वह अलग काम है — अभी anon key से
-> सारा डेटा पढ़ा जा सकता है। पूछें तो वह भी सेटअप कर दूँगा।
-
----
-
-## 🧪 खुद जाँच (बिना कुछ बदले)
-
-```bash
-cd /workspace
-python3 supabase/keepalive.py --deep; echo "exit=$?"
-
-# ग़लत key डालकर एरर देखो (असली डेटा नहीं टिकेगा)
-python3 supabase/keepalive.py --key sb_publishable_WRONG; echo "exit=$?"
-
-# नेटवर्क/टाइमआउट देखो
-python3 supabase/keepalive.py --url https://kuch-galat.supabase.co; echo "exit=$?"
+select
+  has_function_privilege('anon', 'public.tw_keepalive_ping()', 'EXECUTE') as anon_can_ping,
+  has_function_privilege('anon', 'public.tw_keepalive_heartbeat()', 'EXECUTE') as anon_can_heartbeat;
+-- Expected: true, false
 ```
+
+Do not run the old destructive/broad-grant heartbeat examples. The current
+`keepalive.sql` is append-only and least-privilege. Do not run `private-mode.sql`
+or `SETUP-ONE-PASTE.sql` as a keep-alive step.
+
+## If a run fails or the project pauses
+
+- Check the Actions log and Supabase project health/dashboard first.
+- For 401/403, verify the publishable key and that `keepalive.sql` or
+  `production-hardening.sql` installed the RPC grants.
+- For a paused project, the owner can use **Resume project** in the dashboard.
+  Supabase's official guide describes the restore window and warning emails.
+- Monitor the owner warning email roughly one week before a possible Free-Plan
+  pause. Visiting the dashboard or generating genuine application activity can
+  help; do not replace real monitoring with an assumed cron guarantee.
+- If the workload requires guaranteed availability, evaluate the appropriate
+  paid plan and backups/PITR rather than adding more aggressive write pings.
+
+## Backup scope
+
+`backup-before-hardening.sql` creates a private, count-verified snapshot of the
+current `public.tw_*` tables. It does not copy Auth identities or Storage
+binaries. `restore-backup-20261218.sql` is disaster-recovery only: it refuses
+nonempty targets and never overwrites existing rows. See
+`HARDENING-RUNBOOK.md` before running any backup or restore file.

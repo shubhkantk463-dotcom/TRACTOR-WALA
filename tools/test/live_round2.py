@@ -63,7 +63,9 @@ async def main():
         bk = await pg.evaluate("()=>{const e=document.getElementById('bkHealth');return e?e.innerText.trim():''}")
         chk("बैकअप व्यू में 7-दिन पॉज़ सुरक्षा", "सुरक्षित" in bk, bk)
 
-        await pg.screenshot(path="/workspace/.test/live_round2_settings.png", full_page=False)
+        screenshot_dir = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".artifacts")
+        _os.makedirs(screenshot_dir, exist_ok=True)
+        await pg.screenshot(path=_os.path.join(screenshot_dir, "live_round2_settings.png"), full_page=False)
         await ctx.close()
 
         # ---- पापा का पन्ना (लाइव, सिर्फ़ पढ़ना) ----
@@ -76,20 +78,13 @@ async def main():
         await pg2.goto(URL + "/entry.html", wait_until="domcontentloaded")
         await pg2.wait_for_timeout(2500)
         chk("सर्च बॉक्स है", await pg2.evaluate("()=>!!document.getElementById('farmerSearch')"))
-        await pg2.fill("#pinIn", "969387")
-        await pg2.wait_for_timeout(3000)
-        opened = await pg2.evaluate("()=>!document.getElementById('formWrap').classList.contains('hide')")
-        chk("PIN 969387 से फ़ॉर्म खुला", opened)
-        n = await pg2.evaluate("()=>document.querySelectorAll('#farmerList .fl-item').length")
-        chk("लाइव किसान-लिस्ट आई", n >= 1, n)
-        names = await pg2.evaluate("()=>Array.from(document.querySelectorAll('#farmerList .fl-item b')).map(x=>x.textContent)")
-        print("   किसान:", names)
-        await pg2.fill("#farmerSearch", "yadav")
-        await pg2.wait_for_timeout(800)
-        m2 = await pg2.evaluate("()=>Array.from(document.querySelectorAll('#farmerList .fl-item b')).map(x=>x.textContent)")
-        chk("सर्च से 'yadav' मिला", len(m2) >= 1, m2)
+        # Read-only public smoke test: never guess, brute-force, print, or
+        # screenshot a production PIN/farmer list. Authenticated entry testing
+        # belongs in an isolated test project with ephemeral fixtures.
+        pin_visible = await pg2.evaluate("()=>{const e=document.getElementById('pinIn');return !!e&&e.type==='password';}")
+        chk("एंट्री PIN gate मौजूद है; कोई PIN attempt नहीं किया", pin_visible)
+        chk("बिना PIN के private form छिपा है", await pg2.evaluate("()=>document.getElementById('formWrap').classList.contains('hide')"))
         chk("पापा-पन्ने का JS एरर नहीं", not e2, e2[:3])
-        await pg2.screenshot(path="/workspace/.test/live_round2_entry.png", full_page=False)
         await ctx2.close()
         await b.close()
 

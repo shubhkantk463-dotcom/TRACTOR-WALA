@@ -206,15 +206,30 @@ check('SQL write guard household-scoped hai aur marker/fresh-ID rules rakhta hai
   deletionGuard.includes('r.household_id = NEW.household_id') &&
   deletionGuard.includes("r.data->'farmerIds' ? v_farmer_id") &&
   deletionGuard.includes("if v_table = 'deletions' then return NEW; end if;") &&
-  !deletionGuard.includes('nameKey'));
+  deletionGuard.includes('nameKey') &&
+  deletionGuard.includes('v_created >= v_deleted') &&
+  deletionGuard.includes("'fields'") &&
+  deletionGuard.includes('tw_payment_allocations'));
 check('SQL guard teeno setup paths aur standalone migration mein same hai',
   ['schema.sql', 'private-mode.sql', 'SETUP-ONE-PASTE.sql'].every((name) =>
     fs.readFileSync(path.join(ROOT, 'supabase', name), 'utf8').includes(deletionGuard.trim())));
+const edgeNames = ['smooth-responder', 'smooth-function', 'tw-api'];
+const edgeSources = edgeNames.map((name) =>
+  fs.readFileSync(path.join(ROOT, 'supabase', 'functions', name, 'index.ts'), 'utf8'));
 check('Edge farmer list aur mirror fresh createdAt proof dete hain',
-  ['tw-api', 'smooth-function'].every((name) => {
-    const source = fs.readFileSync(path.join(ROOT, 'supabase', 'functions', name, 'index.ts'), 'utf8');
-    return source.includes('label,status,created_at') && source.includes('createdAt: (data && data.created_at)');
-  }));
+  edgeSources.every((source) =>
+    source.includes('label,status,created_at') && source.includes('createdAt: (data && data.created_at)')));
+check('Teeno entry Edge fallbacks par same tested source hai',
+  edgeSources.every((source) => source === edgeSources[0]));
+check('Edge PIN/method/mirror failures fail-closed hain aur service key bypass nahi hai',
+  edgeSources.every((source) =>
+    source.includes("if (req.method !== 'POST')") &&
+    source.includes('if (f.until > 0 && Date.now() > f.until)') &&
+    source.includes("if (Deno.env.get('ALLOW_LEGACY_IMPORT') !== 'true')") &&
+    source.includes('if (!mirrored) return json') &&
+    !source.includes('Deno.env.toObject') &&
+    !source.includes('env.SUPABASE_SERVICE_ROLE_KEY') &&
+    !source.includes('env.SUPABASE_SERVICE_KEY')));
 
 function reply(data, status = 200) {
   const text = typeof data === 'string' ? data : JSON.stringify(data == null ? null : data);

@@ -11,7 +11,7 @@ TRACTOR WALA — इस राउंड के नए फ़ीचर का ट
 लाइव बैकएंड को छूता नहीं — ऐप वाला हिस्सा safe.harden(strict=True) के साथ,
 पापा का पन्ना पूरी तरह मॉक (अलग context, कोई नेटवर्क नहीं)।
 """
-import asyncio, os as _os, sys, re, json
+import asyncio, os as _os, sys, re, json, hashlib, secrets
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 from safe import harden_async
 from playwright.async_api import async_playwright
@@ -25,9 +25,13 @@ MOCK_FARMERS = {"ok": True, "farmers": [
     {"id": "f3", "name": "रामेश यादव", "mobile": "9000000003", "village": "मधेपुर"},
     {"id": "f4", "name": "श्याम यादव", "mobile": "9000000004", "village": "बेनीपट्टी"},
 ]}
-MOCK_PIN = [{"value": {"salt": "TRACTORWALA",
-                    "hash": "7d5b73202b2819c263fc0c8dcd865d78bd19cef41352322a2880ac310de0502d",
-                    "len": 6}}]
+# Ephemeral mock-only credential. Nothing here matches a production PIN and
+# no reusable PIN/hash is committed to the repository.
+TEST_PIN = str(secrets.randbelow(900000) + 100000)
+TEST_SALT = "tw-test-only-" + secrets.token_hex(16)
+MOCK_PIN = [{"value": {"salt": TEST_SALT,
+                    "hash": hashlib.sha256((TEST_SALT + "|" + TEST_PIN).encode()).hexdigest(),
+                    "len": len(TEST_PIN)}}]
 MOCK_ENTRIES = [
     {"id": "e1", "entry_time": "09:00", "farmer_id": "f1", "impl_name": "बुवाई",
      "unit": "एकड़", "qty": 2, "amount": 2400, "paid": 0, "mode": "pending"},
@@ -235,7 +239,7 @@ async def main():
         pin_shown = await pg2.evaluate("()=>!document.getElementById('pinCard').classList.contains('hide')")
         chk("PIN वाला कार्ड दिखा", pin_shown)
         if pin_shown:
-            await pg2.fill("#pinIn", "969387")
+            await pg2.fill("#pinIn", TEST_PIN)
             await pg2.wait_for_timeout(2000)
         opened = await pg2.evaluate("()=>!document.getElementById('formWrap').classList.contains('hide')")
         chk("PIN से फ़ॉर्म खुला", opened)

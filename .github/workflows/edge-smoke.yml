@@ -1,0 +1,40 @@
+# Manual only: read-only deployed Edge contract checks. No valid PIN and no writes.
+name: Supabase Edge Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: 'Comma-separated subset: tw-api,smooth-function,smooth-responder'
+        required: true
+        default: 'tw-api,smooth-function,smooth-responder'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-edge-smoke-production
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out read-only smoke test
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Check deployed ping and no-PIN rejection
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          EDGE_FUNCTIONS: ${{ inputs.functions }}
+        run: python3 tools/test/edge_live_smoke.py
