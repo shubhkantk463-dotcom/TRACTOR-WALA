@@ -979,3 +979,22 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .sidebar{background:linear-gradient(150deg,#f9faed,#e6ecd5)}
 .nav-item.active{background:#dce8cb;border-color:#a9bd92}
 @media(max-width:560px){.farm-hero{min-height:200px;border-radius:var(--r-lg)}.farm-landscape{width:74%;opacity:.45}.farm-hero::before{background:linear-gradient(90deg,#1e3929 10%,rgba(30,57,41,.88) 48%,transparent)}}
+
+/* Field ledger: the same crop-row motif follows every workspace view. */
+@media screen{
+  :root{--field-art:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20210%20100%22%20fill%3D%22none%22%3E%3Ccircle%20cx%3D%22160%22%20cy%3D%2226%22%20r%3D%2217%22%20fill%3D%22%23ebba59%22%2F%3E%3Cpath%20d%3D%22M0%2082Q60%2028%20124%2064T210%2053V100H0Z%22%20fill%3D%22%239ab36c%22%2F%3E%3Cpath%20d%3D%22M0%2094Q117%2050%20210%2076V100H0Z%22%20fill%3D%22%23d9bb6f%22%2F%3E%3Cpath%20d%3D%22M52%20100Q125%2072%20210%2081M101%20100Q150%2081%20210%2089M153%20100Q178%2090%20210%2096%22%20stroke%3D%22%23806434%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E");--field-forest:#28442d;--field-border:#c1cea9}
+  body{background:radial-gradient(ellipse at 92% 2%,#dde6c9,transparent 38%),#edf0df}
+  .topbar,.bottom-nav{background:#f7f8e9;border-color:var(--field-border)}
+  .page-head{position:relative;isolation:isolate;overflow:hidden;align-items:center;min-height:104px;padding:18px 20px;border:1px solid var(--field-border);border-radius:var(--r-lg);background:#f4f6e7}
+  .page-head::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--field-art) right bottom / auto 100% no-repeat;opacity:.37;pointer-events:none}
+  .page-title{font-weight:800;color:var(--field-forest);overflow-wrap:anywhere}
+  .page-sub{margin-top:5px;overflow-wrap:anywhere}
+  .card,.stat,.modal{border-color:var(--field-border)}
+  .card-t{color:var(--field-forest);font-weight:750}
+  .tbl thead,.modal-h,.modal-f{background:#e8eed8}
+  .btn-primary,.bn-item.center,.bn-item.center.active{background:linear-gradient(135deg,#29472e,#456435);color:#fff;border-color:#385332}
+  .btn-primary:hover{background:#375834;color:#fff}
+  .farm-hero .btn-primary,.farm-hero .btn-primary:hover{color:#263522;background:#f9cf78;border-color:#f9cf78}
+  .bottom-nav .bn-item.center{box-shadow:0 10px 20px -10px #28442d}
+  @media(max-width:560px){.page-head{min-height:88px;padding:14px}.page-head::before{opacity:.22}}
+}
