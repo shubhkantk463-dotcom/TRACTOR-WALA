@@ -998,3 +998,11 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
   .bottom-nav .bn-item.center{box-shadow:0 10px 20px -10px #28442d}
   @media(max-width:560px){.page-head{min-height:88px;padding:14px}.page-head::before{opacity:.22}}
 }
+
+.cloud-summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 14px;background:#f6f8eb;border:1px solid #c1cea9;border-radius:var(--r-md)}
+.cloud-label{font-weight:750;color:#28442d}
+.cloud-badge{border-radius:100px;padding:4px 9px;font-size:12px;font-weight:700;background:#ecefe3;color:#404b34}
+.cloud-badge.ok{background:#dceacb;color:#2a4b26}
+.cloud-badge.err{background:#f9e2d9;color:#882b20}
+.cloud-badge.busy{background:#fbefd0;color:#6d4c1c}
+.cloud-summary .btn{margin-inline-start:auto}

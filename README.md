@@ -1,32 +1,39 @@
 # TRACTOR WALA 🚜 — बिहार का डिजिटल ट्रैक्टर बही-खाता
 
 > **Digital tractor ledger / khata for Bihar & UP** — voice-first, offline-first, WhatsApp रसीद, seasonal P&L, diesel और ड्राइवर की पगार।
-> अपनी **Gmail** से अपना **Supabase** बनाकर चलाओ — डेटा हमेशा **आपके अपने अकाउंट** में रहेगा।
+> अपनी **Gmail** से अपना **Supabase** बनाकर चलाओ — अपना backend configure करने की गाइड नीचे है।
 
 [![Live](https://img.shields.io/badge/live-GitHub%20Pages-2ea44f?style=flat-square)](https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
 ---
 
-## 🎁 आपको क्या मिलेगा (आज ही इस्तेमाल कर सकते हैं)
+## वेबसाइट खोलें
 
-| | |
+[GitHub Pages — मुख्य ऐप](https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/) · [एंट्री पेज](https://shubhkantk463-dotcom.github.io/TRACTOR-WALA/entry.html) · [Vercel](https://tractor-wala-tau.vercel.app/)
+
+ट्रैक्टर के काम, किसान खाते, भुगतान, डीज़ल, खर्च और ड्राइवर की पगार के लिए हिंदी बही। WhatsApp के लिए रसीद बनाई जा सकती है। ऐप को स्थानीय रूप से चलाने के लिए paid hosting ज़रूरी नहीं है। Supabase और Firebase की उपलब्धता, कोटा और लागत उनके अपने plans पर निर्भर हैं। **Google Sheets का automatic sync शामिल नहीं है।**
+
+| काम | कहाँ देखें |
 |---|---|
-| ✅ **पूरा ऐप** | एक फ़ाइल (index.html) — कोई build tool, कोई npm नहीं |
-| ✅ **पापा का एंट्री पन्ना** | PIN से सुरक्षित, हिंदी में बोलकर एंट्री |
-| ✅ **अपना सर्वर** | 10 मिनट में अपना Supabase + Firebase (free) — डेटा आपका |
-| ✅ **ऑफ़लाइन-फ़र्स्ट PWA** | इंटरनेट गए बिना भी चलता है, फिर सिंक हो जाता है |
-| ✅ **निजी परिवार मोड** | Gmail लॉगिन — 10-15 लोग, एक हिसाब, बाहर वालों को कुछ नहीं |
-| ✅ **WhatsApp रसीद** | फ़र्दे/रसीद का इमेज़ → WhatsApp |
-| ✅ **पूरा डेटा** | किसान, काम, भुगतान, ड्राइवर, डीज़ल, सीज़न P&L |
-| ✅ **मास्टर CSV/JSON** | Excel/LibreOffice में सीधे खुलता है — कोई भी ले सकता है |
-| ✅ **सुरक्षित डिलीट** | "हिसाब क्लियर" = वापस लायक आर्काइव; "हमेशा मिटाएँ" = `HÀNA`/`HANA` पुष्टि के बाद किसान + linked डेटा और sync marker |
-| ✅ **टेस्ट** | 6 टेस्ट सूट (100+ जाँच) — repo में साफ़-सुथरी |
+| ऐप का डिज़ाइन और व्यवहार | `src/` — HTML, CSS, JavaScript |
+| Deploy होने वाला ऐप | `index.html`, `entry.html`, `manifest.webmanifest`, `sw.js` |
+| स्थानीय build और जाँच | `tools/build.py`, `tools/test/` |
+| GitHub Pages setup | [Hosting guide](GITHUB-PAGES-SETUP.md) |
+| Supabase और परिवार मोड | [Setup](SUPABASE-SELF-SETUP.md) · [Family setup](SUPABASE-FAMILY-SETUP.md) |
+| बैकअप और अपना ऐप | [Buyer guide](BUYER-GUIDE.md) |
 
-👉 **खरीदार के लिए पूरी गाइड (setup, अपना नाम लगाना, अपना सर्वर):**
-[BUYER-GUIDE.md](BUYER-GUIDE.md) · **तकनीकी गहराई:** [SUPABASE-SELF-SETUP.md](SUPABASE-SELF-SETUP.md) · **परिवार मोड:** [SUPABASE-FAMILY-SETUP.md](SUPABASE-FAMILY-SETUP.md)
+### Build और स्थानीय QA
 
-**3 स्टेप में अपना ऐप:** ① अपना Supabase बनाएँ → ② supabase/schema.sql चलाएँ → ③ config.js में अपनी key डालें। बस, ऐप चलने लगेगा।
+```sh
+python3 tools/build.py
+node tools/test/full_qa_test.js
+npm ci --prefix tools/test
+bash tools/test/run_hardening_tests.sh
+python3 -m http.server 8765
+```
+
+डैशबोर्ड का sync badge backend की स्थिति बताता है, हर रिकॉर्ड की upload रसीद नहीं। Public mode में family login आवश्यक नहीं है। निजी deployment के लिए पहले family-mode setup पढ़ें।
 
 ---
 
