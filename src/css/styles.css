@@ -5,24 +5,24 @@
 
 :root{
   /* --- paper & ink --- */
-  --paper:        #f2e9d6;
-  --paper-hi:     #fbf6ea;
-  --paper-lo:     #ebdfc7;
-  --ink:          #241c14;
-  --ink-2:        #55463a;
-  --ink-3:        #665643;
-  --ink-4:        #6b5a48;
+  --paper:        #edf0df;
+  --paper-hi:     #fffdf3;
+  --paper-lo:     #e2e8cf;
+  --ink:          #202c1b;
+  --ink-2:        #414b34;
+  --ink-3:        #4b563b;
+  --ink-4:        #505a41;
 
   /* --- earth palette --- */
-  --earth:        #8a5a2b;
-  --earth-2:      #a87038;
+  --earth:        #38522c;
+  --earth-2:      #516e37;
   --earth-3:      #c69257;
   --wheat:        #d8a441;
   --wheat-2:      #f1dcb0;
   --wheat-3:      #fbf0d5;
   --green:        #2e4a3b;
   --green-2:      #3f6b52;
-  --green-3:      #d9e6dc;
+  --green-3:      #dce9ca;
   --red:          #b23a2e;
   --red-2:        #d2554a;
   --red-3:        #f6dedb;
@@ -964,3 +964,18 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-btn.auth-alt{background:#24292f;border-color:#24292f;margin-top:8px}
 .auth-or{text-align:center;font-size:12px;color:var(--ink-3);margin:10px 0 8px}
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
+
+/* Harvest dashboard — decorative artwork stays behind the content. */
+.farm-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r-xl);min-height:225px;background:linear-gradient(108deg,#1e3929,#365634);color:#fff9e5;box-shadow:var(--shadow-2);display:grid;align-items:center}
+.farm-landscape{position:absolute;inset:auto 0 0 auto;width:min(55%,470px);height:auto;z-index:-2}
+.farm-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#1e3929 12%,rgba(30,57,41,.97) 38%,transparent 82%)}
+.farm-copy{padding:clamp(20px,4vw,40px);max-width:100%}
+.farm-copy h1{margin:.2em 0;font:800 clamp(27px,4vw,48px)/1.25 var(--font-ser)}
+.farm-copy p{margin:0 0 16px;color:#eff0d9;overflow-wrap:anywhere}
+.farm-kicker{font-weight:750;color:#ffda8c;font-size:13px;letter-spacing:.04em}
+.farm-hero .btn-primary{background:#f9cf78;color:#263522;border-color:#f9cf78;box-shadow:none}
+.farm-hero .btn-primary:hover{background:#ffe3a0}
+.farm-hero :focus-visible{outline-color:#fff9e5}
+.sidebar{background:linear-gradient(150deg,#f9faed,#e6ecd5)}
+.nav-item.active{background:#dce8cb;border-color:#a9bd92}
+@media(max-width:560px){.farm-hero{min-height:200px;border-radius:var(--r-lg)}.farm-landscape{width:74%;opacity:.45}.farm-hero::before{background:linear-gradient(90deg,#1e3929 10%,rgba(30,57,41,.88) 48%,transparent)}}

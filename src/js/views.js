@@ -57,8 +57,15 @@
         .map((c, i) => ({ label: c.label, value: c.value, color: ['#2e4a3b', '#d8a441', '#a87038', '#b23a2e', '#2f4257', '#3f6b52'][i % 6] }));
 
       let html = '<div class="view stack">';
-      html += head('नमस्कार, संजय भाई 🙏', TW.fmtDay(t) + ', ' + TW.fmtDate(t) + ' · सीजन: ' + season.label,
-        '<button class="btn btn-primary" data-act="new-work">' + U.svg('plus') + 'नया काम</button>');
+      html += '<section class="farm-hero" aria-labelledby="farmTitle">' +
+        '<svg class="farm-landscape" viewBox="0 0 420 220" aria-hidden="true" focusable="false">' +
+        '<circle cx="316" cy="62" r="37" fill="#f9cb70"/><path fill="#779855" d="M0 155Q95 66 201 124T420 96V220H0Z"/>' +
+        '<path fill="#a4b866" d="M0 177Q187 101 420 146V220H0Z"/><path fill="#e3b65f" d="M0 197Q209 127 420 165V220H0Z"/>' +
+        '<path fill="none" stroke="#776034" stroke-width="4" opacity=".6" d="M71 220Q211 158 420 173M177 220Q283 176 420 184M295 220Q352 195 420 195"/>' +
+        '<g transform="translate(240 96)"><path fill="#26392a" d="M13 44h82v14H13zM23 41V7h39l12 33h-8L57 14H31v29zM85 36V17h6v19z"/><path fill="#ca653a" d="M13 40h48l12-11h27v20H13z"/><circle cx="28" cy="53" r="17" fill="#243629"/><circle cx="28" cy="53" r="7" fill="#e8c786"/><circle cx="86" cy="55" r="12" fill="#243629"/><circle cx="86" cy="55" r="5" fill="#e8c786"/></g></svg>' +
+        '<div class="farm-copy"><span class="farm-kicker">खेत से खाते तक</span>' +
+        '<h1 id="farmTitle">ट्रैक्टर बही-खाता</h1><p>' + TW.esc(TW.fmtDay(t) + ', ' + TW.fmtDate(t) + ' · सीजन: ' + season.label) + '</p>' +
+        '<button class="btn btn-primary" data-act="new-work">' + U.svg('plus') + 'नया काम</button></div></section>';
 
       /* --- सेव-स्टेटस पट्टी: डेटा कहाँ-कहाँ सेव हो रहा है (साफ़ दिखे) --- */
       try {
@@ -76,7 +83,7 @@
               const sb = st.supabase || {};
               const sbOk = sb.on && sb.state === 'ok';
               return '<span class="chip" style="background:' + (sbOk ? '#e7f2ea' : '#f3ead6') + ';color:' + (sbOk ? '#2e6a4a' : '#6b5a48') + '">' +
-                (sbOk ? '✓ Supabase में सेव' : 'Supabase: ' + (sb.on ? (sb.msg || 'जुड़ रहा है…') : 'बंद')) + '</span>';
+                (sbOk ? '✓ Supabase में सेव' : 'Supabase: ' + (sb.on ? TW.esc(sb.msg || 'जुड़ रहा है…') : 'बंद')) + '</span>';
             })() +
             '<span class="chip" style="background:#f3ead6;color:#6b5a48">आख़िरी सेव: ' + last + '</span>' +
 
