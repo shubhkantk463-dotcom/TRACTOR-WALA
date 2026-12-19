@@ -93,7 +93,7 @@
           const active = app.view === it.id || (app.view === 'profile' && it.id === 'khata');
           let badge = '';
           if (it.id === 'khata') badge = '<span class="nav-badge">' + TW.db.farmers.length + '</span>';
-          return '<button class="nav-item' + (active ? ' active' : '') + '" data-nav="' + it.id + '">' +
+          return '<button class="nav-item' + (active ? ' active' : '') + '" data-nav="' + it.id + '"' + (active ? ' aria-current="page"' : '') + '>' +
             U.svg(it.icon) + '<span>' + it.label + '</span>' + badge + '</button>';
         }).join('')).join('');
         side.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => app.go(b.dataset.nav)));
@@ -102,7 +102,7 @@
       if (bn) {
         bn.innerHTML = BOTTOM.map((it) => {
           const active = app.view === it.id || (app.view === 'profile' && it.id === 'khata');
-          return '<button class="bn-item' + (it.center ? ' center' : '') + (active ? ' active' : '') + '" data-nav="' + it.id + '">' +
+          return '<button class="bn-item' + (it.center ? ' center' : '') + (active ? ' active' : '') + '" data-nav="' + it.id + '"' + (active ? ' aria-current="page"' : '') + '>' +
             U.svg(it.icon) + '<span>' + it.label + '</span></button>';
         }).join('');
         bn.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => app.go(b.dataset.nav)));
@@ -591,7 +591,7 @@
         title: 'मेन्यू',
         body: '<div class="stack" style="gap:8px">' + NAV.map((g) =>
           '<div class="side-group" style="margin:6px 2px 2px">' + g.group + '</div>' +
-          g.items.map((it) => '<button class="nav-item" data-mnav="' + it.id + '">' + U.svg(it.icon) + '<span>' + it.label + '</span></button>').join('')).join('') +
+          g.items.map((it) => '<button class="nav-item" data-mnav="' + it.id + '"' + (active ? ' aria-current="page"' : '') + '>' + U.svg(it.icon) + '<span>' + it.label + '</span></button>').join('')).join('') +
           '</div>'
       });
       m.root.querySelectorAll('[data-mnav]').forEach((b) => b.addEventListener('click', () => { m.close(); app.go(b.dataset.mnav); }));

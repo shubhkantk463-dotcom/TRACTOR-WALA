@@ -67,35 +67,18 @@
         '<h1 id="farmTitle">ट्रैक्टर बही-खाता</h1><p>' + TW.esc(TW.fmtDay(t) + ', ' + TW.fmtDate(t) + ' · सीजन: ' + season.label) + '</p>' +
         '<button class="btn btn-primary" data-act="new-work">' + U.svg('plus') + 'नया काम</button></div></section>';
 
-      /* --- सेव-स्टेटस पट्टी: डेटा कहाँ-कहाँ सेव हो रहा है (साफ़ दिखे) --- */
-      try {
-        const st = (TW.sync && TW.sync.status) ? TW.sync.status() : null;
-        if (st) {
-          const fb = st.firebase;
-          const fbOk = fb.on && fb.state && fb.state.state === 'ok';
-          const last = st.lastPush ? new Date(st.lastPush).toLocaleTimeString('hi-IN') : '—';
-          html += '<div class="card" style="padding:12px 14px">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">' +
-            '<span style="font-weight:700;color:#2e4a3b">डेटा सेव:</span>' +
-            '<span class="chip" style="background:' + (fbOk ? '#e7f2ea' : (fb.on ? '#fdf4e0' : '#fdeeee')) + ';color:' + (fbOk ? '#2e6a4a' : (fb.on ? '#8a5a2b' : '#b23a2e')) + '">' +
-            (fbOk ? '✓ Firebase में सेव हो रहा है' : (fb.on ? 'Firebase जुड़ रहा है…' : 'Firebase बंद')) + '</span>' +
-            (function () {
-              const sb = st.supabase || {};
-              const sbOk = sb.on && sb.state === 'ok';
-              return '<span class="chip" style="background:' + (sbOk ? '#e7f2ea' : '#f3ead6') + ';color:' + (sbOk ? '#2e6a4a' : '#6b5a48') + '">' +
-                (sbOk ? '✓ Supabase में सेव' : 'Supabase: ' + (sb.on ? TW.esc(sb.msg || 'जुड़ रहा है…') : 'बंद')) + '</span>';
-            })() +
-            '<span class="chip" style="background:#f3ead6;color:#6b5a48">आख़िरी सेव: ' + last + '</span>' +
-
-            '</div></div>';
-        }
-      } catch (e) {}
-
-      /* --- पीक सीज़न बैनर (उत्तर बिहार: अक्टू.–नव. सबसे व्यस्त) --- */
-      const mo = new Date().getMonth() + 1;
-      if (mo >= 10 && mo <= 11) {
-        html += '<div class="peak-banner"><span class="pb-ic">🔥</span><span><b>बुकी हुई — अक्टूबर–नवंबर!</b> ' +
-          'धान की कटाई + दंवरी/थ्रेशर + रबी की बुवाई एक साथ चलती है, इसलिए काम पहले से तय कर लें और पैसे जल्दी ले लें।</span></div>';
+      /* Connection health is not proof that a particular record uploaded. */
+      const status = TW.sync && TW.sync.status ? TW.sync.status() : null;
+      if (status) {
+        const badge = (name, backend) => {
+          const state = backend && backend.state || {};
+          const mode = !backend || !backend.on ? 'off' : state.state === 'ok' ? 'ok' : state.state === 'err' ? 'err' : 'busy';
+          const label = { off: 'बंद', ok: 'ठीक', err: 'जाँचें', busy: 'प्रतीक्षा' }[mode];
+          return '<span class="cloud-badge ' + mode + '">' + name + ' · ' + label + '</span>';
+        };
+        html += '<aside class="cloud-summary" aria-label="सिंक की स्थिति">' +
+          '<span class="cloud-label">सिंक स्थिति</span>' + badge('Supabase', status.supabase) + badge('Firebase', status.firebase) +
+          '<button class="btn btn-sm btn-ghost" data-home-sync-settings>सिंक सेटिंग्स</button></aside>';
       }
 
       /* --- demo notice --- */
@@ -201,6 +184,8 @@
       return html;
     },
     mount: function (root) {
+      const syncSettings = root.querySelector('[data-home-sync-settings]');
+      if (syncSettings) syncSettings.addEventListener('click', () => TW.app.go('backup'));
       const season = TW.activeSeason();
       const series = TW.seasonSeries().slice(-6);
       if (series.length) {
