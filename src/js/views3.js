@@ -295,7 +295,9 @@
           if (pushError || p.ok === false) throw new Error((pushError && pushError.err) || 'डेटा भेजना पूरा नहीं हुआ');
           const r = await S.pull();
           if (!r.ok) throw new Error('सर्वर से पूरा डेटा नहीं मिल पाया — सिंक लॉग देखें');
-          U.toast('सिंक पूरा ✅' + (r && r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'ok');
+          if (!p.supabase || !p.supabase.ok) {
+            U.toast('जाँच पूरी — इस बार Supabase में नई पंक्ति नहीं लिखी गई' + (r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'info');
+          } else U.toast('Supabase ने ' + p.supabase.ok + ' पंक्तियों की पुष्टि की ✅' + (r && r.changed ? ' · ' + r.changed + ' पंक्ति आई' : ''), 'ok');
         } catch (e) { U.toast('सिंक में दिक्कत: ' + e.message, 'err'); }
         finally { syncNow.disabled = false; }
         TW.app.refresh();
@@ -531,7 +533,7 @@
           '<div class="note-box" style="font-size:12px">Supabase की टेबल बनानी है? ' +
           '<a href="supabase/schema.sql" download style="color:#8a5a2b;font-weight:700">schema.sql</a> ' +
           'डाउनलोड करें → Supabase → SQL Editor → Run (एक बार) ✅</div>' : '') +
-        '<div class="kv"><span>आख़िरी सिंक भेजने का समय</span><b>' + timeAgo(st.lastPush) + '</b></div>' +
+        '<div class="kv"><span>Supabase की आख़िरी लिखने की पुष्टि</span><b>' + timeAgo(st.lastSupabaseWrite) + '</b></div>' +
         '<div class="kv"><span>Supabase स्वास्थ्य</span><b id="bkHealth">—</b></div>' +
         '<div class="note-box" style="margin-top:12px;font-size:11.5px">मुख्य ऐप का Supabase सिंक: Table Editor → <b>tw_rows</b> → <b>tbl</b> पर farmers, entries या payments फ़िल्टर करें। विवरण <b>data</b> में है। deletions सिंक मार्कर हैं; पुराने रिकॉर्ड की कच्ची पंक्ति दिख सकती है।</div>' +
         '<div class="row mt" style="gap:9px;flex-wrap:wrap">' +

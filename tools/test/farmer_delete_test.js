@@ -384,7 +384,7 @@ async function mockedBackendChecks() {
     const method = String(opts.method || 'GET').toUpperCase();
     const call = { url: String(url), method, opts, body: parsedBody(opts) };
     sbCalls.push(call);
-    if (method === 'POST' && call.url.includes('/rest/v1/tw_rows')) return reply({});
+    if (method === 'POST' && call.url.includes('/rest/v1/tw_rows')) return reply(call.body.map(({id, v}) => ({id, v})));
     if (method === 'GET' && call.url.includes('tbl=eq.deletions')) {
       if (denyMarkerRead) return reply({ message: 'RLS denied' }, 403);
       const m = /[?&]id=gt\.([^&]+)/.exec(call.url);
@@ -441,12 +441,12 @@ async function mockedBackendChecks() {
   // Restrict the real push loop to one table, then fail once and retry via autoTick.
   const tableBackup = Object.assign({}, S.TABLES);
   Object.keys(S.TABLES).forEach((k) => { if (k !== 'deletions') delete S.TABLES[k]; });
-  let attempts = 0, failPush = true;
+  let attempts = 0, failPush = true, emptyAck = false;
   context.fetch = async (url, opts = {}) => {
     const method = String(opts.method || 'GET').toUpperCase();
     if (method === 'POST' && String(url).includes('/rest/v1/tw_rows')) {
       attempts++;
-      return failPush ? reply({ message: 'offline' }, 503) : reply({});
+      return failPush ? reply({ message: 'offline' }, 503) : reply(emptyAck ? [] : parsedBody(opts).map(({id, v}) => ({id, v})));
     }
     return reply([]);
   };
@@ -461,6 +461,10 @@ async function mockedBackendChecks() {
     await S.autoTick();
     dirtyAfterFailure = S.dirty;
     failPush = false;
+    emptyAck = true;
+    await S.autoTick();
+    check('HTTP success without row confirmation stays dirty and leaves confirmation time blank', S.dirty && !S.status().lastSupabaseWrite);
+    emptyAck = false;
     await S.autoTick();
     dirtyAfterRetry = S.dirty;
   } finally {
@@ -468,7 +472,7 @@ async function mockedBackendChecks() {
     Object.assign(S.TABLES, tableBackup);
   }
   check('offline failed push dirty rehta hai aur auto-tick par retry hota hai',
-    attempts === 2 && dirtyAfterFailure === true && dirtyAfterRetry === false);
+    attempts === 3 && dirtyAfterFailure === true && dirtyAfterRetry === false && S.status().lastSupabaseWrite > 0);
 
   S.dirty = false;
   TW.boot();
