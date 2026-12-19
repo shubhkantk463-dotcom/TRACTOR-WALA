@@ -1011,3 +1011,8 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .connection-card .card-sub,.connection-card .kv b{overflow-wrap:anywhere;min-width:0}
 .connection-card .field,.connection-card .input{min-width:0;max-width:100%}
 .connection-card .btn{white-space:normal;text-align:center}
+
+.farm-hero{min-height:290px}
+.farm-landscape{inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 54%;color:transparent}
+.farm-hero::before{background:linear-gradient(90deg,#112718 0%,rgba(17,39,24,.9) 35%,rgba(17,39,24,.2) 75%,transparent)}
+@media(max-width:560px){.farm-hero{min-height:235px}.farm-landscape{opacity:.75;object-position:68% center}}
