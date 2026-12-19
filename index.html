@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#f7f1e3" />
+<meta name="theme-color" content="#edf0df" />
 <title>TRACTOR WALA — ट्रैक्टर बही-खाता | मालिक: संजय यादव</title>
 <meta name="description" content="TRACTOR WALA — संजय यादव (बिहार) का डिजिटल ट्रैक्टर डायरी, किसान खाता, टीना-आधारित हिसाब, सीजन P&L और पेपर-फड़ रसीद।" />
 <meta name="author" content="TRACTOR WALA" />
@@ -30,24 +30,24 @@
 
 :root{
   
-  --paper:        #f2e9d6;
-  --paper-hi:     #fbf6ea;
-  --paper-lo:     #ebdfc7;
-  --ink:          #241c14;
-  --ink-2:        #55463a;
-  --ink-3:        #665643;
-  --ink-4:        #6b5a48;
+  --paper:        #edf0df;
+  --paper-hi:     #fffdf3;
+  --paper-lo:     #e2e8cf;
+  --ink:          #202c1b;
+  --ink-2:        #414b34;
+  --ink-3:        #4b563b;
+  --ink-4:        #505a41;
 
   
-  --earth:        #8a5a2b;
-  --earth-2:      #a87038;
+  --earth:        #38522c;
+  --earth-2:      #516e37;
   --earth-3:      #c69257;
   --wheat:        #d8a441;
   --wheat-2:      #f1dcb0;
   --wheat-3:      #fbf0d5;
   --green:        #2e4a3b;
   --green-2:      #3f6b52;
-  --green-3:      #d9e6dc;
+  --green-3:      #dce9ca;
   --red:          #b23a2e;
   --red-2:        #d2554a;
   --red-3:        #f6dedb;
@@ -956,8 +956,23 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
 .auth-or{text-align:center;font-size:12px;color:var(--ink-3);margin:10px 0 8px}
 .auth-btn.auth-alt2{background:#8a5a2b;border-color:#8a5a2b;margin-top:0}
 
+
+.farm-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r-xl);min-height:225px;background:linear-gradient(108deg,#1e3929,#365634);color:#fff9e5;box-shadow:var(--shadow-2);display:grid;align-items:center}
+.farm-landscape{position:absolute;inset:auto 0 0 auto;width:min(55%,470px);height:auto;z-index:-2}
+.farm-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#1e3929 12%,rgba(30,57,41,.97) 38%,transparent 82%)}
+.farm-copy{padding:clamp(20px,4vw,40px);max-width:100%}
+.farm-copy h1{margin:.2em 0;font:800 clamp(27px,4vw,48px)/1.25 var(--font-ser)}
+.farm-copy p{margin:0 0 16px;color:#eff0d9;overflow-wrap:anywhere}
+.farm-kicker{font-weight:750;color:#ffda8c;font-size:13px;letter-spacing:.04em}
+.farm-hero .btn-primary{background:#f9cf78;color:#263522;border-color:#f9cf78;box-shadow:none}
+.farm-hero .btn-primary:hover{background:#ffe3a0}
+.farm-hero :focus-visible{outline-color:#fff9e5}
+.sidebar{background:linear-gradient(150deg,#f9faed,#e6ecd5)}
+.nav-item.active{background:#dce8cb;border-color:#a9bd92}
+@media(max-width:560px){.farm-hero{min-height:200px;border-radius:var(--r-lg)}.farm-landscape{width:74%;opacity:.45}.farm-hero::before{background:linear-gradient(90deg,#1e3929 10%,rgba(30,57,41,.88) 48%,transparent)}}
+
 </style>
-<meta name="build" content="2026-12-19 01:46">
+<meta name="build" content="2026-12-19 03:01">
 </head>
 <body>
 
@@ -5671,8 +5686,15 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
         .map((c, i) => ({ label: c.label, value: c.value, color: ['#2e4a3b', '#d8a441', '#a87038', '#b23a2e', '#2f4257', '#3f6b52'][i % 6] }));
 
       let html = '<div class="view stack">';
-      html += head('नमस्कार, संजय भाई 🙏', TW.fmtDay(t) + ', ' + TW.fmtDate(t) + ' · सीजन: ' + season.label,
-        '<button class="btn btn-primary" data-act="new-work">' + U.svg('plus') + 'नया काम</button>');
+      html += '<section class="farm-hero" aria-labelledby="farmTitle">' +
+        '<svg class="farm-landscape" viewBox="0 0 420 220" aria-hidden="true" focusable="false">' +
+        '<circle cx="316" cy="62" r="37" fill="#f9cb70"/><path fill="#779855" d="M0 155Q95 66 201 124T420 96V220H0Z"/>' +
+        '<path fill="#a4b866" d="M0 177Q187 101 420 146V220H0Z"/><path fill="#e3b65f" d="M0 197Q209 127 420 165V220H0Z"/>' +
+        '<path fill="none" stroke="#776034" stroke-width="4" opacity=".6" d="M71 220Q211 158 420 173M177 220Q283 176 420 184M295 220Q352 195 420 195"/>' +
+        '<g transform="translate(240 96)"><path fill="#26392a" d="M13 44h82v14H13zM23 41V7h39l12 33h-8L57 14H31v29zM85 36V17h6v19z"/><path fill="#ca653a" d="M13 40h48l12-11h27v20H13z"/><circle cx="28" cy="53" r="17" fill="#243629"/><circle cx="28" cy="53" r="7" fill="#e8c786"/><circle cx="86" cy="55" r="12" fill="#243629"/><circle cx="86" cy="55" r="5" fill="#e8c786"/></g></svg>' +
+        '<div class="farm-copy"><span class="farm-kicker">खेत से खाते तक</span>' +
+        '<h1 id="farmTitle">ट्रैक्टर बही-खाता</h1><p>' + TW.esc(TW.fmtDay(t) + ', ' + TW.fmtDate(t) + ' · सीजन: ' + season.label) + '</p>' +
+        '<button class="btn btn-primary" data-act="new-work">' + U.svg('plus') + 'नया काम</button></div></section>';
 
       try {
         const st = (TW.sync && TW.sync.status) ? TW.sync.status() : null;
@@ -5689,7 +5711,7 @@ input,textarea,select{ transition:background-color .12s var(--ease); }
               const sb = st.supabase || {};
               const sbOk = sb.on && sb.state === 'ok';
               return '<span class="chip" style="background:' + (sbOk ? '#e7f2ea' : '#f3ead6') + ';color:' + (sbOk ? '#2e6a4a' : '#6b5a48') + '">' +
-                (sbOk ? '✓ Supabase में सेव' : 'Supabase: ' + (sb.on ? (sb.msg || 'जुड़ रहा है…') : 'बंद')) + '</span>';
+                (sbOk ? '✓ Supabase में सेव' : 'Supabase: ' + (sb.on ? TW.esc(sb.msg || 'जुड़ रहा है…') : 'बंद')) + '</span>';
             })() +
             '<span class="chip" style="background:#f3ead6;color:#6b5a48">आख़िरी सेव: ' + last + '</span>' +
 
